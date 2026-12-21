@@ -328,7 +328,7 @@ private class LegacyWebStorageMigration(
                 .put("photosIncluded", photosComplete && legacyPhotos.length() > 0)
                 .put("data", legacyData)
                 .put("photos", photosToImport)
-            val result = store.importText(envelope.toString())
+            val result = store.importText(envelope.toString(), allowExistingPhotoIds = true)
             val diagnostics = store.diagnostics()
             val message = when {
                 !result.startsWith("Импортировано") -> "Не удалось перенести старые данные. Исходные данные не удалены."
