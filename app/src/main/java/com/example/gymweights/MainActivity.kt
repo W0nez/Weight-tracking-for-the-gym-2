@@ -80,14 +80,28 @@ fun App(s: Store) {
 @Composable
 fun Block(content: @Composable ColumnScope.() -> Unit) = Card(
     modifier = Modifier.fillMaxWidth(),
-    shape = RoundedCornerShape(24.dp),
-    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    shape = RoundedCornerShape(22.dp),
+    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = .45f)),
+    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
 ) {
-    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 17.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        content = content
+    )
 }
 
 @Composable
-fun Title(t: String) = Text(t, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+fun Title(t: String) = Text(
+    t,
+    modifier = Modifier.fillMaxWidth().padding(top = 5.dp, bottom = 3.dp),
+    fontSize = 29.sp,
+    lineHeight = 34.sp,
+    fontWeight = FontWeight.ExtraBold,
+    letterSpacing = (-.6).sp,
+    color = MaterialTheme.colorScheme.onBackground
+)
 
 @Composable
 fun Number(v: String, label: String, set: (String) -> Unit) = OutlinedTextField(
@@ -96,5 +110,10 @@ fun Number(v: String, label: String, set: (String) -> Unit) = OutlinedTextField(
     modifier = Modifier.fillMaxWidth(),
     label = { Text(label) },
     singleLine = true,
+    shape = RoundedCornerShape(15.dp),
+    colors = OutlinedTextFieldDefaults.colors(
+        focusedBorderColor = MaterialTheme.colorScheme.primary,
+        unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = .65f)
+    ),
     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
 )
