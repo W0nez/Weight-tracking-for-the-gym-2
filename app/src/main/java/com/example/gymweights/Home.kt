@@ -128,25 +128,24 @@ fun Home(s: Store, gender: String = "male", appMode: String = "full", onSettings
                 Spacer(Modifier.weight(1f))
                 Text("${visits.size} посещ.", color = Color(0xFF969BA2), fontSize = 11.sp)
             }
+            var monthShift by remember { mutableIntStateOf(0) }
+            val month = Calendar.getInstance().apply { set(Calendar.DAY_OF_MONTH, 1); add(Calendar.MONTH, monthShift) }
+            val prefix = date(month.timeInMillis, "yyyyMM")
             val days = visits.map { date(it.optLong("s"), "yyyyMMdd") }.toSet()
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                for (shift in -1..0) {
-                    val m = Calendar.getInstance().apply { set(Calendar.DAY_OF_MONTH, 1); add(Calendar.MONTH, shift) }
-                    val prefix = date(m.timeInMillis, "yyyyMM")
-                    val offset = (m.get(Calendar.DAY_OF_WEEK) + 5) % 7
-                    val count = m.getActualMaximum(Calendar.DAY_OF_MONTH)
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                        Text(date(m.timeInMillis, "LLLL yyyy").replaceFirstChar { it.uppercase() }, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                        Row { listOf("П","В","С","Ч","П","С","В").forEach { Text(it, Modifier.weight(1f), color = Color(0xFF777D85), fontSize = 9.sp, textAlign = TextAlign.Center) } }
-                        (List(offset) { 0 } + (1..count).toList()).chunked(7).forEach { week ->
-                            Row {
-                                (week + List(7 - week.size) { 0 }).forEach { d ->
-                                    val marked = d > 0 && "${prefix}%02d".format(d) in days
-                                    Box(Modifier.weight(1f).aspectRatio(1f).padding(1.dp).background(if (marked) LIME else Color(0xFF30343A), RoundedCornerShape(4.dp)), Alignment.Center) {
-                                        if (d > 0) Text("$d", fontSize = 8.sp, color = if (marked) Color.Black else Color(0xFFB6BBC2))
-                                    }
-                                }
-                            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { monthShift-- }) { Text("‹") }
+                Text(date(month.timeInMillis, "LLLL yyyy").replaceFirstChar { it.uppercase() }, Modifier.weight(1f), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp, textAlign = TextAlign.Center)
+                TextButton(onClick = { if (monthShift < 0) monthShift++ }, enabled = monthShift < 0) { Text("›") }
+            }
+            val offset = (month.get(Calendar.DAY_OF_WEEK) + 5) % 7
+            val count = month.getActualMaximum(Calendar.DAY_OF_MONTH)
+            Row { listOf("П","В","С","Ч","П","С","В").forEach { Text(it, Modifier.weight(1f), color = Color(0xFF777D85), fontSize = 9.sp, textAlign = TextAlign.Center) } }
+            (List(offset) { 0 } + (1..count).toList()).chunked(7).forEach { week ->
+                Row {
+                    (week + List(7 - week.size) { 0 }).forEach { d ->
+                        val marked = d > 0 && "${prefix}%02d".format(d) in days
+                        Box(Modifier.weight(1f).aspectRatio(1f).padding(1.dp).background(if (marked) LIME else Color(0xFF30343A), RoundedCornerShape(4.dp)), Alignment.Center) {
+                            if (d > 0) Text("$d", fontSize = 8.sp, color = if (marked) Color.Black else Color(0xFFB6BBC2))
                         }
                     }
                 }
@@ -209,13 +208,10 @@ fun NavBar(tab: Int, select: (Int) -> Unit) {
         items.forEachIndexed { i, label ->
             val selected = tab == i
             Column(Modifier.weight(1f).clip(RoundedCornerShape(24.dp)).background(if (selected) Color(0xFF30343A) else Color.Transparent)
-                .clickable { select(i) }.padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                .clickable { select(i) }.padding(vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(symbols[i], color = if (selected) BLUE else Color(0xFFB4BAC2), fontSize = 22.sp, fontWeight = FontWeight.Bold)
                 Text(label, color = if (selected) BLUE else Color(0xFFB4BAC2), fontSize = 9.sp, maxLines = 1, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
             }
-        }
-        Box(Modifier.padding(start = 4.dp).size(43.dp).clip(CircleShape).background(if (tab == 5) LIME else Color(0xFF30343A)).clickable { select(5) }, Alignment.Center) {
-            Text("⚙", color = if (tab == 5) Color.Black else Color.White, fontSize = 21.sp)
         }
     }
 }
