@@ -52,26 +52,51 @@ private fun value(e: JSONObject, m: String): Double {
 
 @Composable
 fun Choice(options: List<Pair<String, String>>, current: String, set: (String) -> Unit) =
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        options.forEach { (k, n) -> FilterChip(k == current, { set(k) }, { Text(n) }) }
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        options.forEach { (k, n) ->
+            val selected = k == current
+            Surface(
+                onClick = { set(k) },
+                shape = RoundedCornerShape(13.dp),
+                color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = .16f)
+                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .55f),
+                border = if (selected) androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = .7f)) else null
+            ) {
+                Text(
+                    n,
+                    Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    fontSize = 13.sp
+                )
+            }
+        }
     }
 
 @Composable
 fun DateButton(t: Long, set: (Long) -> Unit) {
     val c = LocalContext.current
-    OutlinedButton({
-        val d = Calendar.getInstance().apply { timeInMillis = t }
-        DatePickerDialog(c, { _, y, m, n -> set(d.apply { set(y, m, n) }.timeInMillis) },
-            d.get(Calendar.YEAR), d.get(Calendar.MONTH), d.get(Calendar.DAY_OF_MONTH)).show()
-    }) { Text(date(t, "d MMMM yyyy")) }
+    OutlinedButton(
+        onClick = {
+            val d = Calendar.getInstance().apply { timeInMillis = t }
+            DatePickerDialog(c, { _, y, m, n -> set(d.apply { set(y, m, n) }.timeInMillis) },
+                d.get(Calendar.YEAR), d.get(Calendar.MONTH), d.get(Calendar.DAY_OF_MONTH)).show()
+        },
+        shape = RoundedCornerShape(14.dp),
+        contentPadding = PaddingValues(horizontal = 15.dp, vertical = 11.dp)
+    ) { Text("◷  " + date(t, "d MMMM yyyy"), fontWeight = FontWeight.SemiBold) }
 }
 
 @Composable
 fun TimeButton(label: String, t: Int?, set: (Int) -> Unit) {
     val c = LocalContext.current
-    OutlinedButton({ TimePickerDialog(c, { _, h, m -> set(h * 60 + m) }, (t ?: 1080) / 60, (t ?: 0) % 60, true).show() }) {
-        Text(if (t == null) label else "$label %02d:%02d".format(t / 60, t % 60))
-    }
+    OutlinedButton(
+        onClick = { TimePickerDialog(c, { _, h, m -> set(h * 60 + m) }, (t ?: 1080) / 60, (t ?: 0) % 60, true).show() },
+        shape = RoundedCornerShape(14.dp)
+    ) { Text(if (t == null) label else "$label  %02d:%02d".format(t / 60, t % 60)) }
 }
 
 @Composable
@@ -150,26 +175,62 @@ fun Train(s: Store, open: (String) -> Unit) {
 
 @Composable
 fun Chart(v: List<Double>, times: List<Long>, record: Double? = null) {
-    if (v.isEmpty()) { Text("Нет записей"); return }
+    if (v.isEmpty()) {
+        Box(Modifier.fillMaxWidth().padding(vertical = 22.dp), Alignment.Center) {
+            Text("Пока нет записей", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        return
+    }
     val line = MaterialTheme.colorScheme.primary
     val gold = MaterialTheme.colorScheme.tertiary
     val all = v + listOfNotNull(record)
-    val lo = all.min(); val span = (all.max() - lo).takeIf { it > 0 } ?: 1.0
-    Text("макс. ${fmt(all.max())}" + (record?.let { " · рекорд ${fmt(it)}" } ?: ""))
-    Canvas(Modifier.fillMaxWidth().height(160.dp).padding(8.dp)) {
-        fun y(a: Double) = (size.height * (1 - (a - lo) / span)).toFloat()
-        val p = v.mapIndexed { i, a -> Offset(if (v.size == 1) size.width / 2 else size.width * i / (v.size - 1), y(a)) }
-        val area = Path().apply { moveTo(p[0].x, size.height); p.forEach { lineTo(it.x, it.y) }; lineTo(p.last().x, size.height); close() }
-        drawPath(area, line.copy(alpha = .15f))
-        p.zipWithNext { a, b -> drawLine(line, a, b, 6f, StrokeCap.Round) }
-        p.forEach { drawCircle(line, 9f, it) }
-        if (v.size <= 8) {
-            val paint = android.graphics.Paint().apply { color = line.toArgb(); textSize = 11.sp.toPx(); textAlign = android.graphics.Paint.Align.CENTER }
-            p.forEachIndexed { i, o -> drawContext.canvas.nativeCanvas.drawText(fmt(v[i]), o.x, o.y - 14, paint) }
+    val lo = all.min(); val hi = all.max()
+    val span = (hi - lo).takeIf { it > 0 } ?: 1.0
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+        Column(Modifier.weight(1f)) {
+            Text("ТЕКУЩАЯ ДИНАМИКА", fontSize = 10.sp, letterSpacing = 1.1.sp,
+                fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(fmt(v.last()), fontSize = 27.sp, fontWeight = FontWeight.ExtraBold,
+                color = MaterialTheme.colorScheme.onSurface)
         }
-        record?.let { drawLine(gold, Offset(0f, y(it)), Offset(size.width, y(it)), 4f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(18f, 12f))) }
+        Column(horizontalAlignment = Alignment.End) {
+            Text("Максимум", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(fmt(hi), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        }
     }
-    Text("мин. ${fmt(lo)} · ${date(times.first())} – ${date(times.last())}", fontSize = 12.sp)
+    Canvas(Modifier.fillMaxWidth().height(170.dp).padding(top = 12.dp, bottom = 6.dp)) {
+        fun y(a: Double) = (size.height - 12.dp.toPx()) * (1 - (a - lo) / span).toFloat() + 6.dp.toPx()
+        repeat(4) { i ->
+            val yy = size.height * i / 3f
+            drawLine(MaterialTheme.colorScheme.outline.copy(alpha = .18f), Offset(0f, yy), Offset(size.width, yy), 1.dp.toPx())
+        }
+        val p = v.mapIndexed { i, a ->
+            Offset(if (v.size == 1) size.width / 2 else size.width * i / (v.size - 1), y(a))
+        }
+        val area = Path().apply {
+            moveTo(p.first().x, size.height); p.forEach { lineTo(it.x, it.y) }
+            lineTo(p.last().x, size.height); close()
+        }
+        drawPath(area, Brush.verticalGradient(listOf(line.copy(alpha = .24f), line.copy(alpha = .01f))))
+        if (p.size > 1) {
+            val path = Path().apply { moveTo(p.first().x, p.first().y); p.drop(1).forEach { quadraticTo(it.x, it.y, it.x, it.y) } }
+            drawPath(path, line, style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round))
+        }
+        p.forEachIndexed { i, point ->
+            if (i == p.lastIndex) {
+                drawCircle(line.copy(alpha = .18f), 10.dp.toPx(), point)
+                drawCircle(line, 5.dp.toPx(), point)
+            } else drawCircle(line.copy(alpha = .7f), 3.dp.toPx(), point)
+        }
+        record?.let {
+            drawLine(gold.copy(alpha = .8f), Offset(0f, y(it)), Offset(size.width, y(it)),
+                1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 5.dp.toPx())))
+        }
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(date(times.first()), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(date(times.last()), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }
 
 @Composable
