@@ -202,6 +202,15 @@ private class LegacyWebStorageMigration(
                 }
                 const photos = {};
                 let photoStatus = 'ok';
+                let hasPhotoRefs = false;
+                try {
+                  const legacy = JSON.parse(raw);
+                  hasPhotoRefs =
+                    (Array.isArray(legacy.photos) && legacy.photos.length > 0) ||
+                    (Array.isArray(legacy.machines) && legacy.machines.some(m =>
+                      m && typeof m.ph === 'string' && m.ph.length > 0
+                    ));
+                } catch (_) {}
                 if ($readIndexedDb && window.indexedDB) {
                   let db = null;
                   try {
@@ -243,7 +252,7 @@ private class LegacyWebStorageMigration(
                     }
                   } catch (photoError) {
                     // Data can still be migrated even if the old photo database is unavailable.
-                    photoStatus = 'unavailable';
+                    photoStatus = hasPhotoRefs ? 'unavailable' : 'ok';
                   } finally {
                     if (db) db.close();
                   }
