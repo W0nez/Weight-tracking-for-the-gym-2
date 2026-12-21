@@ -509,7 +509,7 @@ fun Settings(s: Store) {
                         ?.takeIf { it.startsWith("https://") }
                     Triple(tag, releaseCode, download)
                 }.getOrNull()
-                apk = result?.third?.takeIf { result.second > BuildConfig.VERSION_CODE }
+                apk = result?.takeIf { it.second > BuildConfig.VERSION_CODE }?.third
                 msg = when {
                     result == null -> "Не удалось проверить релиз GitHub"
                     result.second <= BuildConfig.VERSION_CODE -> "Установлена последняя версия"
