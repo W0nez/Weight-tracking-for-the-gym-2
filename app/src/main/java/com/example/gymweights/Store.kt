@@ -179,24 +179,31 @@ class Store(private val c: Context) {
                 }
             }
             ids.forEach { id ->
-                if (id.matches(Regex("[A-Za-z0-9_-]+"))) {
-                    val imageFile = photo(id)
-                    if (imageFile.isFile) {
-                        val size = imageFile.length()
-                        require(size in 1..maxPhotoBytes) {
-                            "Фотография слишком большая для резервной копии"
-                        }
-                        totalPhotoBytes += size
-                        require(totalPhotoBytes <= maxTotalPhotoBytes) {
-                            "Общий размер фотографий слишком большой для резервной копии"
-                        }
-                        photos.put(
-                            id,
-                            "data:image/jpeg;base64," +
-                                Base64.encodeToString(imageFile.readBytes(), Base64.NO_WRAP)
-                        )
-                    }
+                require(id.matches(Regex("[A-Za-z0-9_-]+"))) {
+                    "В данных найден некорректный идентификатор фотографии"
                 }
+                val imageFile = photo(id)
+                require(imageFile.isFile) {
+                    "Не найдена фотография $id. Проверьте состояние хранилища перед экспортом"
+                }
+                val size = imageFile.length()
+                require(size in 1..maxPhotoBytes) {
+                    "Фотография слишком большая для резервной копии"
+                }
+                totalPhotoBytes += size
+                require(totalPhotoBytes <= maxTotalPhotoBytes) {
+                    "Общий размер фотографий слишком большой для резервной копии"
+                }
+                val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                android.graphics.BitmapFactory.decodeFile(imageFile.path, bounds)
+                require(bounds.outWidth > 0 && bounds.outHeight > 0) {
+                    "Фотография $id повреждена. Экспорт отменён"
+                }
+                photos.put(
+                    id,
+                    "data:image/jpeg;base64," +
+                        Base64.encodeToString(imageFile.readBytes(), Base64.NO_WRAP)
+                )
             }
         }
         val backupBytes = JSONObject()
