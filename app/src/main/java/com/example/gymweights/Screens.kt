@@ -1053,7 +1053,7 @@ fun Settings(s: Store) {
             Text("Хранилище помечено как повреждённое. Сохранение заблокировано до успешного импорта копии.",
                 color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
         }
-        Text("Проверка охватывает нативный файл и фотографии. Данные, оставшиеся только в старом WebView localStorage или IndexedDB, здесь не обнаруживаются.",
+        Text("Диагностика ниже показывает нативные файлы. При первом запуске приложение отдельно пытается безопасно перенести данные из старого WebView localStorage и IndexedDB; исходное хранилище при этом не удаляется.",
             color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
     }
     Block {
