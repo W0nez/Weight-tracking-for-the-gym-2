@@ -270,7 +270,7 @@ class Store(private val c: Context) {
             ?: "Не удалось прочитать файл или резервная копия слишком большая"
     }
 
-    fun importText(text: String): String = try {
+    fun importText(text: String, allowExistingPhotoIds: Boolean = false): String = try {
         require(text.length <= 96 * 1024 * 1024) { "Резервная копия слишком большая" }
         val p = JSONObject(text)
         val d = p.optJSONObject("data") ?: p
@@ -413,6 +413,27 @@ class Store(private val c: Context) {
         }
 
         val photoDir = File(c.filesDir, "photos")
+        if (incomingPhotos == null && !allowExistingPhotoIds) {
+            // A data-only backup cannot prove that an existing local image with the
+            // same ID belongs to the imported record. Reject collisions rather than
+            // silently displaying an unrelated old photo.
+            val importedPhotoIds = linkedSetOf<String>()
+            photoMetadata?.let { array ->
+                for (index in 0 until array.length()) {
+                    importedPhotoIds.add(array.getJSONObject(index).getString("id"))
+                }
+            }
+            machines?.let { array ->
+                for (index in 0 until array.length()) {
+                    val id = array.getJSONObject(index).optString("ph")
+                    if (id.isNotBlank() && id != "null") importedPhotoIds.add(id)
+                }
+            }
+            val collisions = importedPhotoIds.filter { File(photoDir, "$it.jpg").isFile }
+            require(collisions.isEmpty()) {
+                "Копия не содержит фотографии с ID, уже занятыми в приложении. Сначала создайте резервную копию текущих данных с фотографиями."
+            }
+        }
         val stageDir = File(c.filesDir, "photos-import-${uid()}")
         val backupDir = File(c.filesDir, "photos-backup-${uid()}")
         var oldPhotosMoved = false
