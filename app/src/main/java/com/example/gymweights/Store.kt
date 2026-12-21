@@ -106,7 +106,6 @@ class Store(private val c: Context) {
 
     fun addImage(u: Uri, max: Int): String? = runCatching {
         require(max > 0) { "Некорректный размер фотографии" }
-        val src = android.graphics.ImageDecoder.createSource(c.contentResolver, u)
         val id = uid()
         val dir = File(c.filesDir, "photos")
         require(dir.mkdirs() || dir.isDirectory) { "Не удалось создать каталог фотографий" }
@@ -118,6 +117,9 @@ class Store(private val c: Context) {
 
         try {
             for ((target, side) in listOf(tempOriginal to max, tempThumbnail to 260)) {
+                // Create a fresh decoder source for each pass. This avoids relying on
+                // decoder/source reuse behavior across separate decodeBitmap calls.
+                val src = android.graphics.ImageDecoder.createSource(c.contentResolver, u)
                 val bmp = android.graphics.ImageDecoder.decodeBitmap(src) { decoder, info, _ ->
                     val scale = minOf(1f, side.toFloat() / maxOf(info.size.width, info.size.height))
                     decoder.setTargetSize(
@@ -126,11 +128,12 @@ class Store(private val c: Context) {
                     )
                 }
                 try {
-                    target.outputStream().use { output ->
+                    java.io.FileOutputStream(target).use { output ->
                         check(bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, output)) {
                             "Не удалось сохранить фотографию"
                         }
                         output.flush()
+                        output.fd.sync()
                     }
                 } finally {
                     bmp.recycle()
