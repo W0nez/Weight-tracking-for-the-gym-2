@@ -9,6 +9,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -72,3 +76,26 @@ fun App(s: Store) {
         }
     }
 }
+
+
+@Composable
+fun Block(content: @Composable ColumnScope.() -> Unit) = Card(
+    modifier = Modifier.fillMaxWidth(),
+    shape = RoundedCornerShape(24.dp),
+    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+) {
+    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+}
+
+@Composable
+fun Title(t: String) = Text(t, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+
+@Composable
+fun Number(v: String, label: String, set: (String) -> Unit) = OutlinedTextField(
+    value = v,
+    onValueChange = set,
+    modifier = Modifier.fillMaxWidth(),
+    label = { Text(label) },
+    singleLine = true,
+    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+)
