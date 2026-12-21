@@ -154,8 +154,34 @@ class Store(private val c: Context) {
 
     fun export(u: Uri, withPhotos: Boolean) {
         val photos = JSONObject()
-        File(c.filesDir, "photos").listFiles()?.takeIf { withPhotos }?.filter { !it.name.endsWith("_t.jpg") }?.forEach {
-            photos.put(it.nameWithoutExtension, "data:image/jpeg;base64," + Base64.encodeToString(it.readBytes(), Base64.NO_WRAP))
+        if (withPhotos) {
+            // Match the legacy exporter: include only photos referenced by the data,
+            // not orphaned files left behind by interrupted operations or deletions.
+            val ids = linkedSetOf<String>()
+            data.optJSONArray("photos")?.let { array ->
+                for (index in 0 until array.length()) {
+                    array.optJSONObject(index)?.optString("id")
+                        ?.takeIf { it.isNotBlank() }?.let(ids::add)
+                }
+            }
+            data.optJSONArray("machines")?.let { array ->
+                for (index in 0 until array.length()) {
+                    array.optJSONObject(index)?.optString("ph")
+                        ?.takeIf { it.isNotBlank() && it != "null" }?.let(ids::add)
+                }
+            }
+            ids.forEach { id ->
+                if (id.matches(Regex("[A-Za-z0-9_-]+"))) {
+                    val file = photo(id)
+                    if (file.isFile) {
+                        photos.put(
+                            id,
+                            "data:image/jpeg;base64," +
+                                Base64.encodeToString(file.readBytes(), Base64.NO_WRAP)
+                        )
+                    }
+                }
+            }
         }
         c.contentResolver.openOutputStream(u, "wt")!!.use {
             it.write(JSONObject()
