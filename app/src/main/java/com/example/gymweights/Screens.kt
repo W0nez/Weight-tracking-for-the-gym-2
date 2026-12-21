@@ -331,7 +331,7 @@ fun Machine(s: Store, m: JSONObject, back: () -> Unit) {
             Text("Для сравнения нужно минимум две тренировки с этим упражнением.",
                 fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
-            val deltaPct = if (previousBest > 0.0) sessionDelta / previousBest * 100.0 else 0.0
+            val deltaPct = previousBest?.takeIf { it > 0.0 }?.let { sessionDelta / it * 100.0 } ?: 0.0
             val sign = if (sessionDelta > 0.0001) "+" else ""
             Text("${sign}${fmt(sessionDelta)} кг к расчётному 1ПМ (${sign}${fmt(deltaPct)}%)",
                 fontSize = 16.sp, fontWeight = FontWeight.Bold,
