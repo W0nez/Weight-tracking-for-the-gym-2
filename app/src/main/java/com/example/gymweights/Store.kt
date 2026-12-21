@@ -170,7 +170,31 @@ class Store(private val c: Context) {
         try {
             if (incomingPhotos != null) {
                 require(stageDir.mkdirs() || stageDir.isDirectory)
-                decodedPhotos.forEach { (id, bytes) -> File(stageDir, "$id.jpg").writeBytes(bytes) }
+                decodedPhotos.forEach { (id, bytes) ->
+                    File(stageDir, "$id.jpg").writeBytes(bytes)
+
+                    // Backups contain original photos, not separate thumbnails.
+                    // Rebuild thumbnails during import so the gallery can render efficiently.
+                    val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                    var sample = 1
+                    while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 520) sample *= 2
+                    val options = android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
+                    val bitmap = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+                        ?: error("Не удалось создать миниатюру")
+                    val scale = minOf(1f, 260f / maxOf(bitmap.width, bitmap.height))
+                    val thumbnail = if (scale < 1f) android.graphics.Bitmap.createScaledBitmap(
+                        bitmap,
+                        maxOf(1, (bitmap.width * scale).toInt()),
+                        maxOf(1, (bitmap.height * scale).toInt()),
+                        true
+                    ) else bitmap
+                    File(stageDir, "${id}_t.jpg").outputStream().use {
+                        check(thumbnail.compress(android.graphics.Bitmap.CompressFormat.JPEG, 78, it))
+                    }
+                    if (thumbnail !== bitmap) bitmap.recycle()
+                    thumbnail.recycle()
+                }
                 if (photoDir.exists()) {
                     require(photoDir.renameTo(backupDir)) { "Не удалось сохранить прежние фотографии" }
                     oldPhotosMoved = true
