@@ -55,6 +55,34 @@ class Store(private val c: Context) {
         }
     }
 
+    data class Diagnostics(
+        val dataFileFound: Boolean,
+        val photoFiles: Int,
+        val referencedPhotos: Int,
+        val missingPhotos: Int,
+        val dataBroken: Boolean
+    )
+
+    fun diagnostics(): Diagnostics {
+        val ids = linkedSetOf<String>()
+        data.optJSONArray("photos")?.let { array ->
+            for (i in 0 until array.length()) {
+                val id = array.optJSONObject(i)?.optString("id").orEmpty()
+                if (id.isNotBlank()) ids.add(id)
+            }
+        }
+        data.optJSONArray("machines")?.let { array ->
+            for (i in 0 until array.length()) {
+                val id = array.optJSONObject(i)?.optString("ph").orEmpty()
+                if (id.isNotBlank() && id != "null") ids.add(id)
+            }
+        }
+        val dir = File(c.filesDir, "photos")
+        val count = dir.listFiles()?.count { it.isFile && it.name.endsWith(".jpg") && !it.name.endsWith("_t.jpg") } ?: 0
+        val missing = ids.count { !photo(it).isFile }
+        return Diagnostics(file.isFile, count, ids.size, missing, broken)
+    }
+
     fun photo(id: String) = File(c.filesDir, "photos/$id.jpg")
     fun delPhoto(id: String) { photo(id).delete(); photo("${id}_t").delete() }
     fun wipe() {
