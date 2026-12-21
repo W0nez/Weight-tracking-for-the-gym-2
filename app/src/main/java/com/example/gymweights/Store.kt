@@ -437,9 +437,10 @@ class Store(private val c: Context) {
             data = previousData
             if (newPhotosInstalled) photoDir.deleteRecursively()
             if (!restorePreviousPhotos()) {
-                return "Не удалось применить копию. Прежние фотографии сохранены в резервной папке приложения; не очищайте данные приложения"
+                "Не удалось применить копию. Прежние фотографии сохранены в резервной папке приложения; не очищайте данные приложения"
+            } else {
+                throw e
             }
-            throw e
         } finally {
             stageDir.deleteRecursively()
             if (backupDir.exists() && !oldPhotosMoved) backupDir.deleteRecursively()
