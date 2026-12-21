@@ -3,9 +3,9 @@
 Нативное Android-приложение. Package ID: `com.example.gymweights`.
 
 ## Сборка и версии
-- GitHub Actions собирает Release APK на каждом изменении Android-кода.
+- GitHub Actions собирает APK при изменениях Android-кода и сохраняет его как Actions artifact.
 - Версия приложения формируется из номера запуска: `2.0.N`, versionCode: `100 + N`.
-- APK публикуется в GitHub Releases и как Actions artifact.
+- Публикация в GitHub Releases выполняется только при ручном запуске workflow (Actions → Build APK → Run workflow), чтобы промежуточные коммиты не становились production-релизами.
 - Подпись обязательна: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`.
 - Не меняйте applicationId и не заменяйте keystore: Android использует их для установки обновлений поверх существующей версии.
 
