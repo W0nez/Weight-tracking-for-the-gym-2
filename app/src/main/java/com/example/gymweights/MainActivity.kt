@@ -286,18 +286,40 @@ private class LegacyWebStorageMigration(
                 "Старые данные имеют неподдерживаемый формат"
             }
             val legacyPhotos = payload.optJSONObject("photos") ?: JSONObject()
+            // Never let an incomplete IndexedDB read block migration of the workout data.
+            // If even one referenced image is unavailable, import records without replacing
+            // the current photo directory; diagnostics will report missing legacy images.
+            val referencedPhotoIds = linkedSetOf<String>()
+            legacyData.optJSONArray("photos")?.let { array ->
+                for (index in 0 until array.length()) {
+                    array.optJSONObject(index)?.optString("id")
+                        ?.takeIf { it.isNotBlank() }?.let(referencedPhotoIds::add)
+                }
+            }
+            legacyData.optJSONArray("machines")?.let { array ->
+                for (index in 0 until array.length()) {
+                    array.optJSONObject(index)?.optString("ph")
+                        ?.takeIf { it.isNotBlank() && it != "null" }?.let(referencedPhotoIds::add)
+                }
+            }
+            val photosComplete = referencedPhotoIds.all { legacyPhotos.has(it) }
+            val photosToImport = if (photosComplete) legacyPhotos else JSONObject()
+            val photoStatus = when {
+                !photosComplete -> "incomplete"
+                else -> payload.optString("photoStatus")
+            }
             val envelope = JSONObject()
                 .put("v", 2)
-                .put("photosIncluded", legacyPhotos.length() > 0)
+                .put("photosIncluded", photosComplete && legacyPhotos.length() > 0)
                 .put("data", legacyData)
-                .put("photos", legacyPhotos)
+                .put("photos", photosToImport)
             val result = store.importText(envelope.toString())
             val diagnostics = store.diagnostics()
             val message = when {
                 !result.startsWith("Импортировано") -> "Не удалось перенести старые данные. Исходные данные не удалены."
-                payload.optString("photoStatus") == "overflow" -> "Данные перенесены. Фотографии из старого хранилища превышают допустимый размер и не скопированы; исходное хранилище сохранено."
-                payload.optString("photoStatus") == "unavailable" -> "Данные перенесены, но старую базу фотографий прочитать не удалось; исходное хранилище сохранено."
-                diagnostics.missingPhotos > 0 -> "Данные перенесены, но обнаружены отсутствующие фотографии. Старое хранилище не удалено."
+                photoStatus == "overflow" -> "Данные перенесены. Фотографии из старого хранилища превышают допустимый размер и не скопированы; исходное хранилище сохранено."
+                photoStatus == "unavailable" -> "Данные перенесены, но старую базу фотографий прочитать не удалось; исходное хранилище сохранено."
+                photoStatus == "incomplete" || diagnostics.missingPhotos > 0 -> "Данные перенесены, но часть старых фотографий недоступна. Исходное хранилище сохранено."
                 else -> "Старые данные успешно перенесены."
             }
             Toast.makeText(activity, message, Toast.LENGTH_LONG).show()
