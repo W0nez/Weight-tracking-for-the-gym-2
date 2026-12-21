@@ -177,11 +177,9 @@ class Store(private val c: Context) {
         if (machines != null) {
             for (index in 0 until machines.length()) {
                 val machine = machines.getJSONObject(index)
-                if (machine.has("e")) {
-                    val entries = machine.optJSONArray("e")
-                        ?: error("Некорректная история упражнения")
-                    validateObjectArray(entries)
-                }
+                val entries = machine.optJSONArray("e")
+                    ?: error("В записи тренажёра отсутствует история упражнения")
+                validateObjectArray(entries)
             }
         }
         validateObjectArray(d.optJSONArray("visits"))
