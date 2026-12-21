@@ -2,22 +2,38 @@ package com.example.gymweights
 
 import android.content.Context
 import android.net.Uri
+import android.util.AtomicFile
 import android.util.Base64
 import androidx.compose.runtime.*
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
-// Формат данных тот же, что в старой версии (gym-weights.json), незнакомые поля сохраняются.
+// Совместимый формат gym-weights.json. Неизвестные поля сохраняются.
 class Store(private val c: Context) {
     private val file = File(c.filesDir, "gym-weights.json")
+    private val atomicFile = AtomicFile(file)
     var rev by mutableIntStateOf(0); private set
     var broken = false; private set
     var data = load(); private set
 
-    private fun load(): JSONObject = norm(try {
-        if (file.exists()) JSONObject(file.readText()) else JSONObject()
-    } catch (e: Exception) { broken = true; JSONObject() })
+    private fun load(): JSONObject = try {
+        if (!file.exists() && !File(file.path + ".bak").exists()) {
+            JSONObject()
+        } else {
+            val text = atomicFile.openRead().bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val parsed = JSONObject(text)
+            require(!parsed.has("machines") || parsed.optJSONArray("machines") != null)
+            require(!parsed.has("visits") || parsed.optJSONArray("visits") != null)
+            require(!parsed.has("photos") || parsed.optJSONArray("photos") != null)
+            require(!parsed.has("body") || parsed.optJSONObject("body") != null)
+            require(!parsed.has("settings") || parsed.optJSONObject("settings") != null)
+            norm(parsed)
+        }
+    } catch (e: Exception) {
+        broken = true
+        JSONObject()
+    }
 
     private fun norm(o: JSONObject) = o.apply {
         for (k in listOf("machines", "visits", "photos")) if (optJSONArray(k) == null) put(k, JSONArray())
@@ -25,13 +41,28 @@ class Store(private val c: Context) {
     }
 
     fun save() {
-        if (broken) return // не затираем файл, который не удалось прочитать
-        val t = File(c.filesDir, "gym.tmp"); t.writeText(data.toString()); t.renameTo(file); rev++
+        if (broken) return // Не перезаписываем файл, который не удалось корректно прочитать.
+        var stream: java.io.FileOutputStream? = null
+        try {
+            stream = atomicFile.startWrite()
+            stream.write(data.toString().toByteArray(Charsets.UTF_8))
+            stream.fd.sync()
+            atomicFile.finishWrite(stream)
+            rev++
+        } catch (e: Exception) {
+            stream?.let { atomicFile.failWrite(it) }
+            broken = true
+        }
     }
 
     fun photo(id: String) = File(c.filesDir, "photos/$id.jpg")
     fun delPhoto(id: String) { photo(id).delete(); photo("${id}_t").delete() }
-    fun wipe() { File(c.filesDir, "photos").deleteRecursively(); data = norm(JSONObject()); broken = false; save() }
+    fun wipe() {
+        val previous = data
+        data = norm(JSONObject())
+        save()
+        if (!broken) File(c.filesDir, "photos").deleteRecursively() else data = previous
+    }
 
     fun addImage(u: Uri, max: Int): String? = runCatching {
         val src = android.graphics.ImageDecoder.createSource(c.contentResolver, u)
@@ -42,6 +73,7 @@ class Store(private val c: Context) {
                 d.setTargetSize(maxOf(1, (info.size.width * k).toInt()), maxOf(1, (info.size.height * k).toInt()))
             }
             photo(name).apply { parentFile?.mkdirs() }.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, it) }
+            bmp.recycle()
         }
         id
     }.getOrNull()
@@ -64,15 +96,22 @@ class Store(private val c: Context) {
         val p = JSONObject(text)
         val d = p.optJSONObject("data") ?: p
         require(d.optJSONArray("machines") != null)
-        p.optJSONObject("photos")?.let { ph ->
+        val incomingPhotos = p.optJSONObject("photos")
+        incomingPhotos?.keys()?.forEach { id ->
+            require(id.matches(Regex("[A-Za-z0-9_-]+")))
+            val encoded = incomingPhotos.getString(id).substringAfter(',')
+            Base64.decode(encoded, Base64.DEFAULT)
+        }
+        incomingPhotos?.let { ph ->
             val dir = File(c.filesDir, "photos").apply { mkdirs() }
             ph.keys().forEach { id ->
-                if (id.matches(Regex("[A-Za-z0-9_-]+")))
-                    File(dir, "$id.jpg").writeBytes(Base64.decode(ph.getString(id).substringAfter(','), Base64.DEFAULT))
+                val bytes = Base64.decode(ph.getString(id).substringAfter(','), Base64.DEFAULT)
+                File(dir, "$id.jpg").writeBytes(bytes)
             }
         }
         data = norm(d); broken = false; save()
-        "Импортировано тренажёров: ${data.getJSONArray("machines").length()}"
+        if (broken) "Не удалось сохранить данные"
+        else "Импортировано тренажёров: ${data.getJSONArray("machines").length()}"
     } catch (e: Exception) { "Не удалось прочитать копию" }
 }
 
