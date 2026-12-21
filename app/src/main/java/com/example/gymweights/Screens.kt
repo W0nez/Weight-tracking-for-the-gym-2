@@ -1007,6 +1007,7 @@ fun Settings(s: Store) {
         if (u != null) msg = runCatching { s.export(u, withPhotos); "Копия сохранена" }.getOrDefault("Ошибка сохранения")
     }
     val pick = rememberLauncherForActivityResult(OpenDocument()) { u -> if (u != null) msg = s.import(u) }
+    val storage = s.diagnostics()
     Title("Настройки")
     Block {
         Text("Тема")
@@ -1039,6 +1040,21 @@ fun Settings(s: Store) {
         Button({ msg = s.importText(text) }, enabled = text.isNotBlank()) { Text("Импорт из текста") }
         Confirm("Вернуть настройки по умолчанию") { s.data.put("settings", JSONObject()); s.save() }
         Confirm("Удалить все данные") { s.wipe() }
+    }
+    Block {
+        Text("СОСТОЯНИЕ ХРАНИЛИЩА", fontWeight = FontWeight.Bold, fontSize = 11.sp,
+            letterSpacing = .8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Файл gym-weights.json: ${if (storage.dataFileFound) "найден" else "не найден"}")
+        Text("Файлы фотографий: ${storage.photoFiles}")
+        Text("Ссылки на фотографии: ${storage.referencedPhotos}")
+        Text("Отсутствующие фотографии: ${storage.missingPhotos}",
+            color = if (storage.missingPhotos > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+        if (storage.dataBroken) {
+            Text("Хранилище помечено как повреждённое. Сохранение заблокировано до успешного импорта копии.",
+                color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+        }
+        Text("Проверка охватывает нативный файл и фотографии. Данные, оставшиеся только в старом WebView localStorage или IndexedDB, здесь не обнаруживаются.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
     }
     Block {
         Text("Версия ${BuildConfig.VERSION_NAME}")
