@@ -523,6 +523,14 @@ fun History(s: Store) {
     val muscleVolume = monthSets.groupBy { muscle(it.first) }
         .mapValues { (_, entries) -> volume(entries) }
         .toList().sortedByDescending { it.second }
+    val monthVolume = volume(monthSets)
+    val averageSessionVolume = if (monthVisits.isNotEmpty()) monthVolume / monthVisits.size else 0.0
+    val personalRecords = machines.flatMap { machine ->
+        machine.getJSONArray("e").list()
+            .filter { it.optString("k") == "r" }
+            .map { machine to it }
+    }
+    val bestPersonalRecord = personalRecords.maxByOrNull { it.second.optDouble("w") }
 
     Block {
         Text("СИЛОВАЯ СТАТИСТИКА", fontSize = 11.sp, fontWeight = FontWeight.Bold,
@@ -535,6 +543,33 @@ fun History(s: Store) {
             Column(Modifier.weight(1f)) {
                 Text("\${monthSets.size}", fontSize = 25.sp, fontWeight = FontWeight.Bold)
                 Text("рабочих подходов", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text(fmt(monthVolume), fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                Text("общий объём, кг за 30 дней", fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Column(Modifier.weight(1f)) {
+                Text(fmt(averageSessionVolume), fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                Text("средний объём за тренировку, кг", fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text("${personalRecords.size}", fontSize = 23.sp, fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.tertiary)
+                Text("записей личных рекордов", fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Column(Modifier.weight(1f)) {
+                Text(bestPersonalRecord?.let { fmt(it.second.optDouble("w")) + " кг" } ?: "—",
+                    fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                Text(bestPersonalRecord?.first?.optString("n", "Лучший результат") ?: "лучший рекорд",
+                    fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2)
             }
         }
         Text("Объём по неделям · кг", fontWeight = FontWeight.SemiBold)
