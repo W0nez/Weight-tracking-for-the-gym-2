@@ -199,17 +199,21 @@ class Store(private val c: Context) {
                 }
             }
         }
-        val backup = JSONObject()
+        val backupBytes = JSONObject()
             .put("v", 2)
             .put("photosIncluded", withPhotos)
             .put("data", data)
             .put("photos", photos)
             .toString()
-        require(backup.toByteArray(Charsets.UTF_8).size <= 96L * 1024L * 1024L) {
+            .toByteArray(Charsets.UTF_8)
+        require(backupBytes.size <= 96L * 1024L * 1024L) {
             "Резервная копия превышает допустимый размер 96 МиБ"
         }
-        c.contentResolver.openOutputStream(u, "wt")!!.use {
-            it.write(backup.toByteArray(Charsets.UTF_8))
+        val output = requireNotNull(c.contentResolver.openOutputStream(u, "wt")) {
+            "Не удалось создать файл резервной копии"
+        }
+        output.use {
+            it.write(backupBytes)
             it.flush()
         }
     }
