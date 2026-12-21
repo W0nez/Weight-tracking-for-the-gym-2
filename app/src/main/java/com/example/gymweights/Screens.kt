@@ -1004,7 +1004,8 @@ fun Settings(s: Store) {
     var text by remember { mutableStateOf("") }
     var theme by remember { mutableStateOf("dark") }
     val save = rememberLauncherForActivityResult(CreateDocument("application/json")) { u ->
-        if (u != null) msg = runCatching { s.export(u, withPhotos); "Копия сохранена" }.getOrDefault("Ошибка сохранения")
+        if (u != null) msg = runCatching { s.export(u, withPhotos) }
+            .fold({ "Копия сохранена" }, { it.message?.takeIf(String::isNotBlank) ?: "Ошибка сохранения" })
     }
     val pick = rememberLauncherForActivityResult(OpenDocument()) { u -> if (u != null) msg = s.import(u) }
     val storage = s.diagnostics()
