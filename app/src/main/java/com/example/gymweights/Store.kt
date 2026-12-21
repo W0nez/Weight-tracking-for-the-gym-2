@@ -390,6 +390,27 @@ class Store(private val c: Context) {
         } else null
         val photoCount = incomingPhotos?.length() ?: 0
         require(photoCount <= 500) { "Слишком много фотографий в копии" }
+        if (incomingPhotos != null) {
+            // A backup that claims to include photos must contain every image
+            // referenced by the imported records; otherwise the restore is incomplete.
+            val referencedPhotoIds = linkedSetOf<String>()
+            photoMetadata?.let { array ->
+                for (index in 0 until array.length()) {
+                    referencedPhotoIds.add(array.getJSONObject(index).getString("id"))
+                }
+            }
+            machines?.let { array ->
+                for (index in 0 until array.length()) {
+                    val id = array.getJSONObject(index).optString("ph")
+                    if (id.isNotBlank() && id != "null") referencedPhotoIds.add(id)
+                }
+            }
+            referencedPhotoIds.forEach { id ->
+                require(incomingPhotos.has(id)) {
+                    "В резервной копии отсутствует фотография $id"
+                }
+            }
+        }
 
         val photoDir = File(c.filesDir, "photos")
         val stageDir = File(c.filesDir, "photos-import-${uid()}")
