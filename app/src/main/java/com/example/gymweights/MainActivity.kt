@@ -191,9 +191,6 @@ private class LegacyWebStorageMigration(
     }
 
     private fun script(): String {
-        // Read IndexedDB when referenced legacy photos are missing, even if some
-        // originals already exist in Capacitor's DATA directory.
-        val readIndexedDb = store.diagnostics().missingPhotos > 0
         return """
             (async function() {
               try {
@@ -222,7 +219,10 @@ private class LegacyWebStorageMigration(
                     }
                   }
                 } catch (_) {}
-                if ($readIndexedDb && window.indexedDB) {
+                // The native store is empty on first migration, so its diagnostics
+                // cannot tell us which legacy photos are missing. Use the IDs parsed
+                // from the old localStorage payload instead.
+                if (referencedPhotoIds.size > 0 && window.indexedDB) {
                   let db = null;
                   try {
                     // Open the existing database without forcing a version. If it does
