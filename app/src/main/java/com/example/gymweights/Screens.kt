@@ -349,7 +349,7 @@ fun History(s: Store) {
     val machines = s.data.getJSONArray("machines").list()
     val now = System.currentTimeMillis()
     val done = visits.filter { it.optLong("e") > it.optLong("s") }
-    Text("За 7 дней: \${visits.count { it.optLong("s") > now - 604_800_000 }} · Всего: \${visits.size} · Средняя длительность: " +
+    Text("За 7 дней: ${visits.count { it.optLong("s") > now - 604_800_000 }} · Всего: ${visits.size} · Средняя длительность: " +
         if (done.isEmpty()) "—" else dur(done.sumOf { it.optLong("e") - it.optLong("s") } / done.size))
 
     fun setsFor(visit: JSONObject): List<Pair<JSONObject, JSONObject>> {
@@ -422,28 +422,28 @@ fun History(s: Store) {
             Text(date(start, "d MMMM yyyy"), fontWeight = FontWeight.Bold)
             Text(date(start, "HH:mm") + when {
                 visit.isNull("e") -> " · идёт"
-                visit.optLong("e") > start -> " – \${date(visit.optLong("e"), "HH:mm")} · \${dur(visit.optLong("e") - start)}"
+                visit.optLong("e") > start -> " – ${date(visit.optLong("e"), "HH:mm")} · ${dur(visit.optLong("e") - start)}"
                 else -> ""
             }, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                 Column(Modifier.weight(1f)) {
-                    Text("\${sets.size}", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    Text("${sets.size}", fontSize = 22.sp, fontWeight = FontWeight.Bold)
                     Text("подходов", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Column(Modifier.weight(1f)) {
-                    Text("\${fmt(totalVolume)} кг", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    Text("${fmt(totalVolume)} кг", fontSize = 22.sp, fontWeight = FontWeight.Bold)
                     Text("объём", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Column(Modifier.weight(1f)) {
-                    Text("\${sets.map { it.first.optString("n") }.distinct().size}", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    Text("${sets.map { it.first.optString("n") }.distinct().size}", fontSize = 22.sp, fontWeight = FontWeight.Bold)
                     Text("упражнений", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             if (previousSets != null && sets.isNotEmpty() && previousSets.isNotEmpty()) {
                 val delta = totalVolume - (previousVolume ?: 0.0)
                 val percent = if ((previousVolume ?: 0.0) > 0) delta / (previousVolume ?: 1.0) * 100 else null
-                Text("К предыдущей тренировке: \${if (delta > 0) "+" else ""}\${fmt(delta)} кг" +
-                    (percent?.let { " (\${if (it > 0) "+" else ""}\${fmt(it)}%)" } ?: ""),
+                Text("К предыдущей тренировке: ${if (delta > 0) "+" else ""}${fmt(delta)} кг" +
+                    (percent?.let { " (${if (it > 0) "+" else ""}${fmt(it)}%)" } ?: ""),
                     color = if (delta >= 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
                     fontSize = 12.sp)
             }
@@ -455,7 +455,7 @@ fun History(s: Store) {
                         Text(name, fontWeight = FontWeight.SemiBold)
                         exerciseSets.forEachIndexed { setIndex, pair ->
                             val entry = pair.second
-                            Text("\${setIndex + 1}. \${fmt(entry.optDouble("w"))} кг × \${entry.optInt("r")} повт.",
+                            Text("${setIndex + 1}. ${fmt(entry.optDouble("w"))} кг × ${entry.optInt("r")} повт.",
                                 color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                         }
                     }
