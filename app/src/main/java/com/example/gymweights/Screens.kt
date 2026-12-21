@@ -487,14 +487,35 @@ fun Settings(s: Store) {
         Text("Версия ${BuildConfig.VERSION_NAME}")
         Button({
             msg = "Проверяю GitHub…"
+            apk = null
             thread {
                 val result = runCatching {
-                    val j = JSONObject(java.net.URL("https://api.github.com/repos/${BuildConfig.REPO}/releases/latest").readText())
-                    j.getString("tag_name").removePrefix("v") to j.getJSONArray("assets").getJSONObject(0).getString("browser_download_url")
+                    val connection = (java.net.URL("https://api.github.com/repos/${BuildConfig.REPO}/releases/latest").openConnection() as java.net.HttpURLConnection).apply {
+                        connectTimeout = 10000
+                        readTimeout = 10000
+                        setRequestProperty("Accept", "application/vnd.github+json")
+                        setRequestProperty("User-Agent", "GymWeights-Android")
+                    }
+                    val json = connection.inputStream.bufferedReader().use { it.readText() }.let(::JSONObject)
+                    connection.disconnect()
+                    val tag = json.optString("tag_name").removePrefix("v")
+                    val parts = tag.split(".")
+                    require(parts.size == 3 && parts.all { it.toIntOrNull() != null }) { "Некорректная версия релиза" }
+                    val releaseCode = 100 + parts[2].toInt()
+                    val assets = json.optJSONArray("assets") ?: JSONArray()
+                    val download = (0 until assets.length()).map { assets.getJSONObject(it) }
+                        .firstOrNull { it.optString("name").endsWith(".apk", ignoreCase = true) }
+                        ?.optString("browser_download_url")
+                        ?.takeIf { it.startsWith("https://") }
+                    Triple(tag, releaseCode, download)
                 }.getOrNull()
-                val newer = result != null && result.first.substringAfterLast('.').toInt() + 100 > BuildConfig.VERSION_CODE
-                apk = if (newer) result?.second else null
-                msg = if (result == null) "Не удалось проверить" else if (newer) "Доступна ${result.first}" else "Установлена последняя версия"
+                apk = result?.third?.takeIf { result.second > BuildConfig.VERSION_CODE }
+                msg = when {
+                    result == null -> "Не удалось проверить релиз GitHub"
+                    result.second <= BuildConfig.VERSION_CODE -> "Установлена последняя версия"
+                    result.third == null -> "Релиз найден, но APK отсутствует"
+                    else -> "Доступна версия ${result.first}"
+                }
             }
         }) { Text("Проверить обновление") }
         apk?.let { url -> Button({ c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }) { Text("Скачать APK") } }
