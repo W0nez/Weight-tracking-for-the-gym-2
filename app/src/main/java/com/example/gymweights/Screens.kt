@@ -604,7 +604,19 @@ fun History(s: Store) {
                         val currentBest = exerciseSets.maxOfOrNull { value(it.second, "e") }
                         val previousExerciseBest = previousExerciseSets.maxOfOrNull { value(it.second, "e") }
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            val exerciseVolume = volume(exerciseSets)
+                            val previousExerciseVolume = if (previousExerciseSets.isNotEmpty()) volume(previousExerciseSets) else null
                             Text(name, fontWeight = FontWeight.SemiBold)
+                            Text("${exerciseSets.size} подходов · объём ${fmt(exerciseVolume)} кг",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                            if (previousExerciseVolume != null) {
+                                val volumeDelta = exerciseVolume - previousExerciseVolume
+                                val volumePercent = if (previousExerciseVolume > 0) volumeDelta / previousExerciseVolume * 100 else null
+                                Text("Объём к прошлой тренировке: ${if (volumeDelta > 0) "+" else ""}${fmt(volumeDelta)} кг" +
+                                    (volumePercent?.let { " (${if (it > 0) "+" else ""}${fmt(it)}%)" } ?: ""),
+                                    color = if (volumeDelta >= 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                                    fontSize = 11.sp)
+                            }
                             if (currentBest != null && previousExerciseBest != null && previousExerciseBest > 0.0) {
                                 val change = currentBest - previousExerciseBest
                                 val percent = change / previousExerciseBest * 100.0
