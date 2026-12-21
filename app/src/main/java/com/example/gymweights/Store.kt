@@ -157,7 +157,15 @@ class Store(private val c: Context) {
             val encoded = incomingPhotos.getString(id).substringAfter(',')
             val bytes = Base64.decode(encoded, Base64.DEFAULT)
             require(bytes.isNotEmpty())
-            require(android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size) != null)
+            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            require(bounds.outWidth > 0 && bounds.outHeight > 0) { "Повреждённое изображение" }
+            var sample = 1
+            while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 1024) sample *= 2
+            val checkOptions = android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
+            val checkedBitmap = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, checkOptions)
+                ?: error("Не удалось проверить изображение")
+            checkedBitmap.recycle()
             decodedPhotos[id] = bytes
         }
 
