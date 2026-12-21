@@ -366,7 +366,12 @@ class Store(private val c: Context) {
             if (incomingPhotos != null) {
                 require(stageDir.mkdirs() || stageDir.isDirectory)
                 decodedPhotos.forEach { (id, bytes) ->
-                    File(stageDir, "$id.jpg").writeBytes(bytes)
+                    // Flush staged originals before switching the live photo directory.
+                    java.io.FileOutputStream(File(stageDir, "$id.jpg")).use { output ->
+                        output.write(bytes)
+                        output.flush()
+                        output.fd.sync()
+                    }
 
                     // Backups contain original photos, not separate thumbnails.
                     // Rebuild thumbnails during import so the gallery can render efficiently.
@@ -384,8 +389,10 @@ class Store(private val c: Context) {
                         maxOf(1, (bitmap.height * scale).toInt()),
                         true
                     ) else bitmap
-                    File(stageDir, "${id}_t.jpg").outputStream().use {
-                        check(thumbnail.compress(android.graphics.Bitmap.CompressFormat.JPEG, 78, it))
+                    java.io.FileOutputStream(File(stageDir, "${id}_t.jpg")).use { output ->
+                        check(thumbnail.compress(android.graphics.Bitmap.CompressFormat.JPEG, 78, output))
+                        output.flush()
+                        output.fd.sync()
                     }
                     if (thumbnail !== bitmap) bitmap.recycle()
                     thumbnail.recycle()
