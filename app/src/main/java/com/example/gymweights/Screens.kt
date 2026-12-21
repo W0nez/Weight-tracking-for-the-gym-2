@@ -370,6 +370,73 @@ fun History(s: Store) {
         it.second.optDouble("w") * maxOf(0, it.second.optInt("r"))
     }
 
+    val weekStarts = (7 downTo 0).map { offset ->
+        Calendar.getInstance().apply {
+            set(Calendar.DAY_OF_WEEK, Calendar.MONDAY)
+            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+            add(Calendar.DAY_OF_YEAR, -((get(Calendar.DAY_OF_WEEK) + 5) % 7))
+            add(Calendar.WEEK_OF_YEAR, -offset)
+        }.timeInMillis
+    }
+    val weeklyVolume = weekStarts.map { start ->
+        val end = start + 7L * 24 * 60 * 60 * 1000
+        visits.filter { it.optLong("s") in start until end }.sumOf { volume(setsFor(it)) }
+    }
+    val monthVisits = visits.filter { it.optLong("s") >= now - 30L * 24 * 60 * 60 * 1000 }
+    val monthSets = monthVisits.flatMap(::setsFor)
+    fun muscle(machine: JSONObject): String {
+        val n = machine.optString("n").lowercase()
+        return when {
+            machine.optString("t") == "lg" || listOf("присед", "станов", "ног", "икр").any { it in n } -> "Ноги"
+            listOf("бицепс", "трицепс", "предплеч").any { it in n } -> "Руки"
+            listOf("тяга", "подтяг", "греб", "широч").any { it in n } -> "Спина"
+            listOf("жим стоя", "развед", "плеч").any { it in n } -> "Плечи"
+            else -> "Грудь"
+        }
+    }
+    val muscleVolume = monthSets.groupBy { muscle(it.first) }
+        .mapValues { (_, entries) -> volume(entries) }
+        .toList().sortedByDescending { it.second }
+
+    Block {
+        Text("СИЛОВАЯ СТАТИСТИКА", fontSize = 11.sp, fontWeight = FontWeight.Bold,
+            letterSpacing = .9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text("\${monthVisits.size}", fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                Text("тренировок за 30 дней", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Column(Modifier.weight(1f)) {
+                Text("\${monthSets.size}", fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                Text("рабочих подходов", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Text("Объём по неделям · кг", fontWeight = FontWeight.SemiBold)
+        Chart(weeklyVolume, weekStarts)
+        Text("Распределение нагрузки по группам мышц · 30 дней",
+            fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+        if (muscleVolume.isEmpty()) {
+            Text("Добавляй рабочие подходы — здесь появится статистика.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+        } else {
+            val maxMuscle = muscleVolume.maxOf { it.second }.coerceAtLeast(1.0)
+            muscleVolume.forEach { (name, amount) ->
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(name, Modifier.weight(1f), fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                        Text("\${fmt(amount)} кг", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Box(Modifier.fillMaxWidth().height(7.dp).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp))) {
+                        Box(Modifier.fillMaxWidth((amount / maxMuscle).toFloat().coerceIn(0f, 1f)).fillMaxHeight()
+                            .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(8.dp)))
+                    }
+                }
+            }
+        }
+        Text("Группы мышц определяются приблизительно по названию упражнения и типу тренажёра.",
+            fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+
     var shift by remember { mutableIntStateOf(0) }
     val month = Calendar.getInstance().apply { set(Calendar.DAY_OF_MONTH, 1); add(Calendar.MONTH, shift) }
     val prefix = date(month.timeInMillis, "yyyy-MM")
