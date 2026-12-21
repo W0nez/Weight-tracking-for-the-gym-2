@@ -228,20 +228,43 @@ class Store(private val c: Context) {
     fun import(u: Uri): String = runCatching {
         val maxBackupBytes = 96L * 1024L * 1024L
         val input = c.contentResolver.openInputStream(u) ?: error("Не удалось открыть файл")
-        val bytes = input.use { stream ->
-            val out = java.io.ByteArrayOutputStream()
-            val buffer = ByteArray(8192)
-            var total = 0L
-            while (true) {
-                val count = stream.read(buffer)
-                if (count < 0) break
-                total += count
-                require(total <= maxBackupBytes) { "Резервная копия слишком большая" }
-                out.write(buffer, 0, count)
+        val text = input.use { stream ->
+            // Decode directly from the bounded input stream. Avoid holding both a
+            // complete backup ByteArray and its decoded String at the same time.
+            val bounded = object : java.io.FilterInputStream(stream) {
+                var total = 0L
+                override fun read(): Int {
+                    val value = super.read()
+                    if (value >= 0) {
+                        total++
+                        require(total <= maxBackupBytes) { "Резервная копия слишком большая" }
+                    }
+                    return value
+                }
+                override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+                    val count = super.read(buffer, offset, length)
+                    if (count > 0) {
+                        total += count
+                        require(total <= maxBackupBytes) { "Резервная копия слишком большая" }
+                    }
+                    return count
+                }
             }
-            out.toByteArray()
+            java.io.InputStreamReader(bounded, Charsets.UTF_8).buffered().use { reader ->
+                val out = StringBuilder()
+                val buffer = CharArray(8192)
+                while (true) {
+                    val count = reader.read(buffer)
+                    if (count < 0) break
+                    require(out.length.toLong() + count <= maxBackupBytes) {
+                        "Резервная копия слишком большая"
+                    }
+                    out.append(buffer, 0, count)
+                }
+                out.toString()
+            }
         }
-        importText(bytes.decodeToString())
+        importText(text)
     }.getOrElse { error ->
         error.message?.takeIf { it.isNotBlank() }?.take(180)
             ?: "Не удалось прочитать файл или резервная копия слишком большая"
