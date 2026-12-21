@@ -96,23 +96,63 @@ class Store(private val c: Context) {
         val p = JSONObject(text)
         val d = p.optJSONObject("data") ?: p
         require(d.optJSONArray("machines") != null)
+        require(!d.has("visits") || d.optJSONArray("visits") != null)
+        require(!d.has("photos") || d.optJSONArray("photos") != null)
+        require(!d.has("body") || d.optJSONObject("body") != null)
+        require(!d.has("settings") || d.optJSONObject("settings") != null)
+
+        // Сначала полностью проверяем и декодируем фото, не меняя текущие файлы.
         val incomingPhotos = p.optJSONObject("photos")
+        val decodedPhotos = linkedMapOf<String, ByteArray>()
         incomingPhotos?.keys()?.forEach { id ->
             require(id.matches(Regex("[A-Za-z0-9_-]+")))
             val encoded = incomingPhotos.getString(id).substringAfter(',')
-            Base64.decode(encoded, Base64.DEFAULT)
+            val bytes = Base64.decode(encoded, Base64.DEFAULT)
+            require(bytes.isNotEmpty())
+            require(android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size) != null)
+            decodedPhotos[id] = bytes
         }
-        incomingPhotos?.let { ph ->
-            val dir = File(c.filesDir, "photos").apply { mkdirs() }
-            ph.keys().forEach { id ->
-                val bytes = Base64.decode(ph.getString(id).substringAfter(','), Base64.DEFAULT)
-                File(dir, "$id.jpg").writeBytes(bytes)
+
+        val photoDir = File(c.filesDir, "photos")
+        val stageDir = File(c.filesDir, "photos-import-${uid()}")
+        val backupDir = File(c.filesDir, "photos-backup-${uid()}")
+        var oldPhotosMoved = false
+        var newPhotosInstalled = false
+        val previousData = data
+        try {
+            if (incomingPhotos != null) {
+                require(stageDir.mkdirs() || stageDir.isDirectory)
+                decodedPhotos.forEach { (id, bytes) -> File(stageDir, "$id.jpg").writeBytes(bytes) }
+                if (photoDir.exists()) {
+                    require(photoDir.renameTo(backupDir)) { "Не удалось сохранить прежние фотографии" }
+                    oldPhotosMoved = true
+                }
+                require(stageDir.renameTo(photoDir)) { "Не удалось установить фотографии из копии" }
+                newPhotosInstalled = true
             }
+
+            data = norm(d)
+            broken = false
+            save()
+            if (broken) {
+                data = previousData
+                if (newPhotosInstalled) photoDir.deleteRecursively()
+                if (oldPhotosMoved) backupDir.renameTo(photoDir)
+                "Не удалось сохранить данные"
+            } else {
+                if (oldPhotosMoved) backupDir.deleteRecursively()
+                "Импортировано тренажёров: ${data.getJSONArray("machines").length()}"
+            }
+        } catch (e: Exception) {
+            data = previousData
+            if (newPhotosInstalled) photoDir.deleteRecursively()
+            if (oldPhotosMoved && backupDir.exists()) backupDir.renameTo(photoDir)
+            throw e
+        } finally {
+            stageDir.deleteRecursively()
+            if (backupDir.exists() && !oldPhotosMoved) backupDir.deleteRecursively()
         }
-        data = norm(d); broken = false; save()
-        if (broken) "Не удалось сохранить данные"
-        else "Импортировано тренажёров: ${data.getJSONArray("machines").length()}"
-    } catch (e: Exception) { "Не удалось прочитать копию" }
+    } catch (e: Exception) { "Не удалось прочитать или применить копию" }
 }
 
 fun JSONArray.list() = (0 until length()).map { getJSONObject(it) }
