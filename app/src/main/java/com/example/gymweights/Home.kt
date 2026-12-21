@@ -95,10 +95,10 @@ fun Home(s: Store, onSettings: () -> Unit = {}) {
         Column(Modifier.padding(17.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("ВОССТАНОВЛЕНИЕ", color = Color(0xFF9CA1A8), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
-                    Text(when { load < 7 -> "Свежесть хорошая"; load < 14 -> "Умеренная нагрузка"; else -> "Нужен отдых" },
+                    Text("АКТИВНОСТЬ ЗА 48 ЧАСОВ", color = Color(0xFF9CA1A8), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                    Text(when { load < 7 -> "Низкая активность"; load < 14 -> "Умеренная активность"; else -> "Высокая активность" },
                         color = Color.White, fontWeight = FontWeight.Bold, fontSize = 19.sp)
-                    Text("Оценка по записям за последние 48 часов", color = Color(0xFF92969D), fontSize = 11.sp)
+                    Text("Условный индекс по количеству записей, не оценка восстановления", color = Color(0xFF92969D), fontSize = 11.sp)
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     Text("%.1f".format(Locale.US, load), color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
@@ -116,7 +116,7 @@ fun Home(s: Store, onSettings: () -> Unit = {}) {
                 drawCircle(Color(0xFFFFE6A1), 8 * density, Offset(x, y), style = Stroke(2 * density))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                LegendDot(TEAL, "Восстановлена"); LegendDot(ORANGE, "Нагрузка"); LegendDot(Color(0xFF747B84), "Без данных")
+                LegendDot(TEAL, "Нет записей"); LegendDot(ORANGE, "Есть записи"); LegendDot(Color(0xFF747B84), "Без оценки")
             }
         }
     }
