@@ -297,6 +297,53 @@ fun Machine(s: Store, m: JSONObject, back: () -> Unit) {
         Chart(shown.map { value(it, metric) }, shown.map { it.optLong("d") }, record.takeIf { metric == "w" })
         Text("Рабочий: ${work.lastOrNull()?.let { fmt(it.optDouble("w")) } ?: "—"} · Рекорд: ${record?.let(::fmt) ?: "—"} · 1ПМ: ${work.maxOfOrNull { value(it, "e") }?.let(::fmt) ?: "—"}")
     }
+    val sessions = work.groupBy { entry ->
+        entry.optString("v").takeIf { it.isNotBlank() } ?: day(entry.optLong("d"))
+    }.values.map { entries ->
+        entries.sortedBy { it.optLong("d") }
+    }.sortedBy { it.lastOrNull()?.optLong("d") ?: 0L }
+    val bestSet = work.maxByOrNull { value(it, "e") }
+    val latestSession = sessions.lastOrNull().orEmpty()
+    val previousSession = sessions.getOrNull(sessions.lastIndex - 1).orEmpty()
+    val latestBest = latestSession.maxOfOrNull { value(it, "e") }
+    val previousBest = previousSession.maxOfOrNull { value(it, "e") }
+    val sessionDelta = if (latestBest != null && previousBest != null) latestBest - previousBest else null
+    Block {
+        Text("ПРОГРЕСС УПРАЖНЕНИЯ", fontSize = 11.sp, fontWeight = FontWeight.Bold,
+            letterSpacing = .9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text(bestSet?.let { fmt(it.optDouble("w")) } ?: "—", fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                Text("лучший вес, кг", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Column(Modifier.weight(1f)) {
+                Text(bestSet?.let { it.optInt("r").takeIf { n -> n > 0 }?.toString() ?: "—" } ?: "—",
+                    fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                Text("повторений в лучшем подходе", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Column(Modifier.weight(1f)) {
+                Text("${work.size}", fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                Text("рабочих подходов", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Text("Сравнение с предыдущей тренировкой", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+        if (sessionDelta == null) {
+            Text("Для сравнения нужно минимум две тренировки с этим упражнением.",
+                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            val deltaPct = if (previousBest > 0.0) sessionDelta / previousBest * 100.0 else 0.0
+            val sign = if (sessionDelta > 0.0001) "+" else ""
+            Text("${sign}${fmt(sessionDelta)} кг к расчётному 1ПМ (${sign}${fmt(deltaPct)}%)",
+                fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                color = if (sessionDelta > 0.0001) MaterialTheme.colorScheme.primary
+                    else if (sessionDelta < -0.0001) MaterialTheme.colorScheme.error
+                    else MaterialTheme.colorScheme.onSurface)
+            Text("Последняя тренировка: ${latestSession.size} подходов · предыдущая: ${previousSession.size}.",
+                fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Text("1ПМ — расчётная оценка по формуле Эпли, а не фактически проверенный максимум.",
+            fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
     Block {
         Text(if (activeVisitId != null) "ТЕКУЩАЯ ТРЕНИРОВКА · ПОДХОД ${sessionSets.size + 1}" else "ЗАПИСЬ УПРАЖНЕНИЯ",
             color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = .8.sp)
