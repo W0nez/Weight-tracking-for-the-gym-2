@@ -204,14 +204,23 @@ private class LegacyWebStorageMigration(
                 }
                 const photos = {};
                 let photoStatus = 'ok';
-                let hasPhotoRefs = false;
+                const referencedPhotoIds = new Set();
                 try {
                   const legacy = JSON.parse(raw);
-                  hasPhotoRefs =
-                    (Array.isArray(legacy.photos) && legacy.photos.length > 0) ||
-                    (Array.isArray(legacy.machines) && legacy.machines.some(m =>
-                      m && typeof m.ph === 'string' && m.ph.length > 0
-                    ));
+                  if (Array.isArray(legacy.photos)) {
+                    for (const item of legacy.photos) {
+                      if (item && typeof item.id === 'string' && item.id.length > 0) {
+                        referencedPhotoIds.add(item.id);
+                      }
+                    }
+                  }
+                  if (Array.isArray(legacy.machines)) {
+                    for (const machine of legacy.machines) {
+                      if (machine && typeof machine.ph === 'string' && machine.ph.length > 0) {
+                        referencedPhotoIds.add(machine.ph);
+                      }
+                    }
+                  }
                 } catch (_) {}
                 if ($readIndexedDb && window.indexedDB) {
                   let db = null;
@@ -242,6 +251,7 @@ private class LegacyWebStorageMigration(
                         const key = records.keys[i];
                         const value = records.values[i];
                         if (typeof key !== 'string' || key.endsWith('_t') ||
+                            !referencedPhotoIds.has(key) ||
                             typeof value !== 'string' || !value.startsWith('data:image/')) continue;
                         total += value.length;
                         if (total > 24 * 1024 * 1024 || Object.keys(photos).length >= 500) {
@@ -254,7 +264,7 @@ private class LegacyWebStorageMigration(
                     }
                   } catch (photoError) {
                     // Data can still be migrated even if the old photo database is unavailable.
-                    photoStatus = hasPhotoRefs ? 'unavailable' : 'ok';
+                    photoStatus = referencedPhotoIds.size > 0 ? 'unavailable' : 'ok';
                   } finally {
                     if (db) db.close();
                   }
