@@ -1047,7 +1047,7 @@ fun Settings(s: Store) {
         Text("Файл gym-weights.json: ${if (storage.dataFileFound) "найден" else "не найден"}")
         Text("Файлы фотографий: ${storage.photoFiles}")
         Text("Ссылки на фотографии: ${storage.referencedPhotos}")
-        Text("Отсутствующие фотографии: ${storage.missingPhotos}",
+        Text("Отсутствующие или повреждённые фотографии: ${storage.missingPhotos}",
             color = if (storage.missingPhotos > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
         if (storage.dataBroken) {
             Text("Хранилище помечено как повреждённое. Сохранение заблокировано до успешного импорта копии.",
