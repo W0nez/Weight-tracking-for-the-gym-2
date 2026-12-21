@@ -158,6 +158,11 @@ class Store(private val c: Context) {
     fun export(u: Uri, withPhotos: Boolean) {
         val photos = JSONObject()
         if (withPhotos) {
+            // Keep exports within the same practical bounds accepted by the importer.
+            // Base64 expands binary data by roughly one third; leave room for JSON metadata.
+            val maxPhotoBytes = 18L * 1024L * 1024L
+            val maxTotalPhotoBytes = 64L * 1024L * 1024L
+            var totalPhotoBytes = 0L
             // Match the legacy exporter: include only photos referenced by the data,
             // not orphaned files left behind by interrupted operations or deletions.
             val ids = linkedSetOf<String>()
@@ -175,24 +180,37 @@ class Store(private val c: Context) {
             }
             ids.forEach { id ->
                 if (id.matches(Regex("[A-Za-z0-9_-]+"))) {
-                    val file = photo(id)
-                    if (file.isFile) {
+                    val imageFile = photo(id)
+                    if (imageFile.isFile) {
+                        val size = imageFile.length()
+                        require(size in 1..maxPhotoBytes) {
+                            "Фотография слишком большая для резервной копии"
+                        }
+                        totalPhotoBytes += size
+                        require(totalPhotoBytes <= maxTotalPhotoBytes) {
+                            "Общий размер фотографий слишком большой для резервной копии"
+                        }
                         photos.put(
                             id,
                             "data:image/jpeg;base64," +
-                                Base64.encodeToString(file.readBytes(), Base64.NO_WRAP)
+                                Base64.encodeToString(imageFile.readBytes(), Base64.NO_WRAP)
                         )
                     }
                 }
             }
         }
+        val backup = JSONObject()
+            .put("v", 2)
+            .put("photosIncluded", withPhotos)
+            .put("data", data)
+            .put("photos", photos)
+            .toString()
+        require(backup.toByteArray(Charsets.UTF_8).size <= 96L * 1024L * 1024L) {
+            "Резервная копия превышает допустимый размер 96 МиБ"
+        }
         c.contentResolver.openOutputStream(u, "wt")!!.use {
-            it.write(JSONObject()
-                .put("v", 2)
-                .put("photosIncluded", withPhotos)
-                .put("data", data)
-                .put("photos", photos)
-                .toString().toByteArray(Charsets.UTF_8))
+            it.write(backup.toByteArray(Charsets.UTF_8))
+            it.flush()
         }
     }
 
