@@ -180,6 +180,11 @@ class Store(private val c: Context) {
         fun requireNumber(record: JSONObject, key: String) {
             require(record.opt(key) is Number) { "Отсутствует или повреждено поле $key" }
         }
+        fun requirePhotoId(id: String) {
+            require(id.matches(Regex("[A-Za-z0-9_-]+"))) {
+                "Некорректный идентификатор фотографии"
+            }
+        }
 
         val machines = d.optJSONArray("machines")
         validateObjectArray(machines)
@@ -192,6 +197,7 @@ class Store(private val c: Context) {
                 require(machine.isNull("ph") || machine.opt("ph") is String) {
                     "Некорректная ссылка на фотографию тренажёра"
                 }
+                if (!machine.isNull("ph")) requirePhotoId(machine.getString("ph"))
                 val entries = machine.optJSONArray("e")
                     ?: error("В записи тренажёра отсутствует история упражнения")
                 validateObjectArray(entries)
@@ -225,6 +231,7 @@ class Store(private val c: Context) {
             for (index in 0 until photoMetadata.length()) {
                 val photo = photoMetadata.getJSONObject(index)
                 requireString(photo, "id")
+                requirePhotoId(photo.getString("id"))
                 requireNumber(photo, "d")
             }
         }
