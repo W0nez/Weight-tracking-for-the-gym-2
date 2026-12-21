@@ -549,9 +549,12 @@ fun History(s: Store) {
         val start = visit.optLong("s")
         val sets = setsFor(visit)
         val totalVolume = volume(sets)
-        val previous = visits.getOrNull(index + 1)
-        val previousSets = previous?.let(::setsFor)
+        val previousData = visits.drop(index + 1).firstNotNullOfOrNull { candidate ->
+            setsFor(candidate).takeIf { it.isNotEmpty() }?.let { candidate to it }
+        }
+        val previousSets = previousData?.second
         val previousVolume = previousSets?.let(::volume)
+        var expanded by remember(visit.optString("id").ifBlank { start.toString() }) { mutableStateOf(index == 0) }
         Block {
             Text(date(start, "d MMMM yyyy"), fontWeight = FontWeight.Bold)
             Text(date(start, "HH:mm") + when {
@@ -569,45 +572,51 @@ fun History(s: Store) {
                     Text("объём", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Column(Modifier.weight(1f)) {
-                    Text("${sets.map { it.first.optString("n") }.distinct().size}", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    Text("${sets.map { it.first.optString("id").ifBlank { it.first.optString("n") } }.distinct().size}", fontSize = 22.sp, fontWeight = FontWeight.Bold)
                     Text("упражнений", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            if (previousSets != null && sets.isNotEmpty() && previousSets.isNotEmpty()) {
-                val delta = totalVolume - (previousVolume ?: 0.0)
-                val percent = if ((previousVolume ?: 0.0) > 0) delta / (previousVolume ?: 1.0) * 100 else null
-                Text("К предыдущей тренировке: ${if (delta > 0) "+" else ""}${fmt(delta)} кг" +
-                    (percent?.let { " (${if (it > 0) "+" else ""}${fmt(it)}%)" } ?: ""),
-                    color = if (delta >= 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-                    fontSize = 12.sp)
+            TextButton(onClick = { expanded = !expanded }) {
+                Text(if (expanded) "Свернуть детали  ↑" else "Упражнения и сравнение  ↓")
             }
-            if (sets.isEmpty()) {
-                Text("Подходы для этого посещения не найдены", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
-            } else {
-                sets.groupBy { it.first.optString("id").ifBlank { it.first.optString("n", "Упражнение") } }.values.forEach { exerciseSets ->
-                    val machine = exerciseSets.first().first
-                    val name = machine.optString("n", "Упражнение")
-                    val machineId = machine.optString("id")
-                    val previousExerciseSets = previousSets.orEmpty().filter { pair ->
-                        val previousMachine = pair.first
-                        if (machineId.isNotBlank()) previousMachine.optString("id") == machineId
-                        else previousMachine.optString("n") == name
-                    }
-                    val currentBest = exerciseSets.maxOfOrNull { value(it.second, "e") }
-                    val previousExerciseBest = previousExerciseSets.maxOfOrNull { value(it.second, "e") }
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(name, fontWeight = FontWeight.SemiBold)
-                        if (currentBest != null && previousExerciseBest != null && previousExerciseBest > 0.0) {
-                            val change = currentBest - previousExerciseBest
-                            val percent = change / previousExerciseBest * 100.0
-                            Text("Расчётный 1ПМ: ${fmt(currentBest)} кг · к прошлой тренировке: ${if (change > 0) "+" else ""}${fmt(change)} кг (${if (percent > 0) "+" else ""}${fmt(percent)}%)",
-                                color = if (change >= 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-                                fontSize = 11.sp)
+            if (expanded) {
+                if (previousSets != null && sets.isNotEmpty()) {
+                    val previousDate = previousData?.first?.optLong("s") ?: 0L
+                    val delta = totalVolume - (previousVolume ?: 0.0)
+                    val percent = if ((previousVolume ?: 0.0) > 0) delta / (previousVolume ?: 1.0) * 100 else null
+                    Text("К предыдущей тренировке (${date(previousDate, "d MMM")}): ${if (delta > 0) "+" else ""}${fmt(delta)} кг" +
+                        (percent?.let { " (${if (it > 0) "+" else ""}${fmt(it)}%)" } ?: ""),
+                        color = if (delta >= 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                        fontSize = 12.sp)
+                }
+                if (sets.isEmpty()) {
+                    Text("Подходы для этого посещения не найдены", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                } else {
+                    sets.groupBy { it.first.optString("id").ifBlank { it.first.optString("n", "Упражнение") } }.values.forEach { exerciseSets ->
+                        val machine = exerciseSets.first().first
+                        val name = machine.optString("n", "Упражнение")
+                        val machineId = machine.optString("id")
+                        val previousExerciseSets = previousSets.orEmpty().filter { pair ->
+                            val previousMachine = pair.first
+                            if (machineId.isNotBlank()) previousMachine.optString("id") == machineId
+                            else previousMachine.optString("n") == name
                         }
-                        exerciseSets.forEachIndexed { setIndex, pair ->
-                            val entry = pair.second
-                            Text("${setIndex + 1}. ${fmt(entry.optDouble("w"))} кг × ${entry.optInt("r")} повт.",
-                                color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                        val currentBest = exerciseSets.maxOfOrNull { value(it.second, "e") }
+                        val previousExerciseBest = previousExerciseSets.maxOfOrNull { value(it.second, "e") }
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(name, fontWeight = FontWeight.SemiBold)
+                            if (currentBest != null && previousExerciseBest != null && previousExerciseBest > 0.0) {
+                                val change = currentBest - previousExerciseBest
+                                val percent = change / previousExerciseBest * 100.0
+                                Text("Расчётный 1ПМ: ${fmt(currentBest)} кг · к прошлой тренировке: ${if (change > 0) "+" else ""}${fmt(change)} кг (${if (percent > 0) "+" else ""}${fmt(percent)}%)",
+                                    color = if (change >= 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                                    fontSize = 11.sp)
+                            }
+                            exerciseSets.forEachIndexed { setIndex, pair ->
+                                val entry = pair.second
+                                Text("${setIndex + 1}. ${fmt(entry.optDouble("w"))} кг × ${entry.optInt("r")} повт.",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                            }
                         }
                     }
                 }
