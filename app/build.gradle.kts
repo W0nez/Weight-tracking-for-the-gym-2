@@ -10,7 +10,7 @@ android {
         minSdk = 28; targetSdk = 35
         versionCode = 100 + run
         versionName = "2.0.$run"
-        buildConfigField("String", "REPO", "\\\"$repository\\\"")
+        buildConfigField("String", "REPO", "\"$repository\"")
     }
     signingConfigs { create("release") {
         if (keystoreFile != null) {
