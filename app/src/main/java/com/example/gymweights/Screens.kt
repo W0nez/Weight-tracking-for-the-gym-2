@@ -1064,19 +1064,22 @@ fun Settings(s: Store) {
             apk = null
             thread {
                 val result = runCatching {
-                    val connection = (java.net.URL("https://api.github.com/repos/${BuildConfig.REPO}/releases/latest").openConnection() as java.net.HttpURLConnection).apply {
+                    val connection = (java.net.URL("https://api.github.com/repos/${BuildConfig.REPO}/releases?per_page=30").openConnection() as java.net.HttpURLConnection).apply {
                         connectTimeout = 10000
                         readTimeout = 10000
                         setRequestProperty("Accept", "application/vnd.github+json")
                         setRequestProperty("User-Agent", "GymWeights-Android")
                     }
-                    val json = connection.inputStream.bufferedReader().use { it.readText() }.let(::JSONObject)
+                    val releases = connection.inputStream.bufferedReader().use { it.readText() }.let(::JSONArray)
                     connection.disconnect()
-                    val tag = json.optString("tag_name").removePrefix("v")
-                    val parts = tag.split(".")
-                    require(parts.size == 3 && parts.all { it.toIntOrNull() != null }) { "Некорректная версия релиза" }
-                    val releaseCode = 100 + parts[2].toInt()
-                    val assets = json.optJSONArray("assets") ?: JSONArray()
+                    val release = (0 until releases.length()).map { releases.getJSONObject(it) }
+                        .firstOrNull { it.optString("tag_name") == "v2.1-beta" }
+                        ?: error("Beta-релиз 2.1 ещё не опубликован")
+                    val tag = release.optString("name").ifBlank { "2.1 beta" }
+                    val releaseCode = Regex("versionCode=(\\d+)")
+                        .find(release.optString("body"))?.groupValues?.get(1)?.toInt()
+                        ?: error("В релизе отсутствует номер сборки")
+                    val assets = release.optJSONArray("assets") ?: JSONArray()
                     val download = (0 until assets.length()).map { assets.getJSONObject(it) }
                         .firstOrNull { it.optString("name").endsWith(".apk", ignoreCase = true) }
                         ?.optString("browser_download_url")
