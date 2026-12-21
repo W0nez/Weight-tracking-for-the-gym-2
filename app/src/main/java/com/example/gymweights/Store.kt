@@ -124,7 +124,12 @@ class Store(private val c: Context) {
             photos.put(it.nameWithoutExtension, "data:image/jpeg;base64," + Base64.encodeToString(it.readBytes(), Base64.NO_WRAP))
         }
         c.contentResolver.openOutputStream(u, "wt")!!.use {
-            it.write(JSONObject().put("v", 2).put("data", data).put("photos", photos).toString().toByteArray())
+            it.write(JSONObject()
+                .put("v", 2)
+                .put("photosIncluded", withPhotos)
+                .put("data", data)
+                .put("photos", photos)
+                .toString().toByteArray(Charsets.UTF_8))
         }
     }
 
@@ -142,7 +147,10 @@ class Store(private val c: Context) {
         require(!d.has("settings") || d.optJSONObject("settings") != null)
 
         // Сначала полностью проверяем и декодируем фото, не меняя текущие файлы.
-        val incomingPhotos = p.optJSONObject("photos")
+        // New backups explicitly record whether photos were included. Older v2 backups
+        // have no flag, so their photos object retains the historical import behavior.
+        val photosIncluded = !p.has("photosIncluded") || p.optBoolean("photosIncluded", false)
+        val incomingPhotos = if (photosIncluded) p.optJSONObject("photos") else null
         val decodedPhotos = linkedMapOf<String, ByteArray>()
         incomingPhotos?.keys()?.forEach { id ->
             require(id.matches(Regex("[A-Za-z0-9_-]+")))
