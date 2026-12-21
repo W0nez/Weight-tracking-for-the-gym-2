@@ -149,8 +149,18 @@ class Store(private val c: Context) {
         // Сначала полностью проверяем и декодируем фото, не меняя текущие файлы.
         // New backups explicitly record whether photos were included. Older v2 backups
         // have no flag, so their photos object retains the historical import behavior.
-        val photosIncluded = !p.has("photosIncluded") || p.optBoolean("photosIncluded", false)
-        val incomingPhotos = if (photosIncluded) p.optJSONObject("photos") else null
+        // Legacy v2 backups have no photosIncluded flag and always carried a photos object.
+        // New backups must declare a real boolean; when photos are included, the object is required.
+        val photosIncluded = if (p.has("photosIncluded")) {
+            require(p.opt("photosIncluded") is Boolean) { "Некорректный флаг фотографий" }
+            p.getBoolean("photosIncluded")
+        } else true
+        val incomingPhotos = if (photosIncluded) {
+            require(p.has("photos") && p.optJSONObject("photos") != null) {
+                "В резервной копии отсутствует список фотографий"
+            }
+            p.getJSONObject("photos")
+        } else null
         val decodedPhotos = linkedMapOf<String, ByteArray>()
         incomingPhotos?.keys()?.forEach { id ->
             require(id.matches(Regex("[A-Za-z0-9_-]+")))
