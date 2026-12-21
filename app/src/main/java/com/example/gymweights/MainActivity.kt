@@ -202,40 +202,44 @@ private class LegacyWebStorageMigration(
                 }
                 const photos = {};
                 let photoOverflow = false;
-                if ($readIndexedDb && indexedDB && typeof indexedDB.databases === 'function') {
-                  const databases = await indexedDB.databases();
-                  if (databases.some(item => item.name === 'gymblobs')) {
-                    const db = await new Promise((resolve, reject) => {
-                      const request = indexedDB.open('gymblobs', 1);
-                      request.onsuccess = () => resolve(request.result);
-                      request.onerror = () => reject(request.error);
-                    });
-                    if (db.objectStoreNames.contains('b')) {
-                      const records = await new Promise((resolve, reject) => {
-                        const tx = db.transaction('b', 'readonly');
-                        const store = tx.objectStore('b');
-                        const keysRequest = store.getAllKeys();
-                        const valuesRequest = store.getAll();
-                        tx.oncomplete = () => resolve({keys: keysRequest.result, values: valuesRequest.result});
-                        tx.onerror = () => reject(tx.error);
-                        tx.onabort = () => reject(tx.error);
+                if ($readIndexedDb && window.indexedDB && typeof window.indexedDB.databases === 'function') {
+                  try {
+                    const databases = await window.indexedDB.databases();
+                    if (databases.some(item => item.name === 'gymblobs')) {
+                      const db = await new Promise((resolve, reject) => {
+                        const request = window.indexedDB.open('gymblobs', 1);
+                        request.onsuccess = () => resolve(request.result);
+                        request.onerror = () => reject(request.error);
                       });
-                      let total = 0;
-                      for (let i = 0; i < records.keys.length; i++) {
-                        const key = records.keys[i];
-                        const value = records.values[i];
-                        if (typeof key !== 'string' || key.endsWith('_t') ||
-                            typeof value !== 'string' || !value.startsWith('data:image/')) continue;
-                        total += value.length;
-                        if (total > 24 * 1024 * 1024 || Object.keys(photos).length >= 500) {
-                          photoOverflow = true;
-                          for (const id of Object.keys(photos)) delete photos[id];
-                          break;
+                      if (db.objectStoreNames.contains('b')) {
+                        const records = await new Promise((resolve, reject) => {
+                          const tx = db.transaction('b', 'readonly');
+                          const objectStore = tx.objectStore('b');
+                          const keysRequest = objectStore.getAllKeys();
+                          const valuesRequest = objectStore.getAll();
+                          tx.oncomplete = () => resolve({keys: keysRequest.result, values: valuesRequest.result});
+                          tx.onerror = () => reject(tx.error);
+                          tx.onabort = () => reject(tx.error);
+                        });
+                        let total = 0;
+                        for (let i = 0; i < records.keys.length; i++) {
+                          const key = records.keys[i];
+                          const value = records.values[i];
+                          if (typeof key !== 'string' || key.endsWith('_t') ||
+                              typeof value !== 'string' || !value.startsWith('data:image/')) continue;
+                          total += value.length;
+                          if (total > 24 * 1024 * 1024 || Object.keys(photos).length >= 500) {
+                            photoOverflow = true;
+                            for (const id of Object.keys(photos)) delete photos[id];
+                            break;
+                          }
+                          photos[key] = value;
                         }
-                        photos[key] = value;
                       }
+                      db.close();
                     }
-                    db.close();
+                  } catch (photoError) {
+                    photoOverflow = true;
                   }
                 }
                 NativeBridge.deliver(JSON.stringify({found:true, data:raw, photos:photos, photoOverflow:photoOverflow}));
