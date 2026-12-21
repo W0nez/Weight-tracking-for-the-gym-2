@@ -1,6 +1,7 @@
 plugins { id("com.android.application"); id("org.jetbrains.kotlin.android"); id("org.jetbrains.kotlin.plugin.compose") }
 val run = (System.getenv("GITHUB_RUN_NUMBER") ?: "0").toInt()
 val keystoreFile = System.getenv("KEYSTORE_FILE")
+val repository = System.getenv("GITHUB_REPOSITORY") ?: "W0nez/Weight-tracking-for-the-gym-2"
 android {
     namespace = "com.example.gymweights"
     compileSdk = 35
@@ -9,7 +10,7 @@ android {
         minSdk = 28; targetSdk = 35
         versionCode = 100 + run
         versionName = "2.0.$run"
-        buildConfigField("String", "REPO", "\"\u0024{System.getenv("GITHUB_REPOSITORY") ?: "W0nez/Weight-tracking-for-the-gym-2"}\"")
+        buildConfigField("String", "REPO", "\\\"$repository\\\"")
     }
     signingConfigs { create("release") {
         if (keystoreFile != null) {
