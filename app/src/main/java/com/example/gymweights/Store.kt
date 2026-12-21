@@ -235,7 +235,10 @@ class Store(private val c: Context) {
             out.toByteArray()
         }
         importText(bytes.decodeToString())
-    }.getOrDefault("Не удалось прочитать файл или резервная копия слишком большая")
+    }.getOrElse { error ->
+        error.message?.takeIf { it.isNotBlank() }?.take(180)
+            ?: "Не удалось прочитать файл или резервная копия слишком большая"
+    }
 
     fun importText(text: String): String = try {
         require(text.length <= 96 * 1024 * 1024) { "Резервная копия слишком большая" }
@@ -467,7 +470,10 @@ class Store(private val c: Context) {
             stageDir.deleteRecursively()
             if (backupDir.exists() && !oldPhotosMoved) backupDir.deleteRecursively()
         }
-    } catch (e: Exception) { "Не удалось прочитать или применить копию" }
+    } catch (e: Exception) {
+        val reason = e.message?.takeIf { it.isNotBlank() }?.take(180)
+        if (reason != null) "Импорт отменён: $reason" else "Не удалось прочитать или применить копию"
+    }
 }
 
 fun JSONArray.list() = (0 until length()).map { getJSONObject(it) }
