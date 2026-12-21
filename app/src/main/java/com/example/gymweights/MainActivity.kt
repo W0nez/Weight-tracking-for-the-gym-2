@@ -17,12 +17,27 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.JavascriptInterface
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.Toast
+import org.json.JSONObject
+import org.json.JSONTokener
+import android.os.Handler
+import android.os.Looper
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val store = Store(this)
         setContent { App(store) }
+        // Old Capacitor builds also kept a localStorage copy. Read it only when
+        // the native DATA file is absent; the original WebView storage is never cleared.
+        if (!store.diagnostics().dataFileFound) {
+            LegacyWebStorageMigration(this, store).start()
+        }
     }
 }
 
@@ -117,3 +132,170 @@ fun Number(v: String, label: String, set: (String) -> Unit) = OutlinedTextField(
     ),
     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
 )
+
+
+/**
+ * One-time, read-only bridge to the previous Capacitor WebView origin.
+ * It migrates localStorage data and, when needed, IndexedDB photo blobs.
+ * The old WebView storage is deliberately left untouched as a recovery source.
+ */
+private class LegacyWebStorageMigration(
+    private val activity: ComponentActivity,
+    private val store: Store
+) {
+    private var finished = false
+    private var webView: WebView? = null
+    private val handler = Handler(Looper.getMainLooper())
+    private val timeout = Runnable { finish() }
+
+    private val bridge = object {
+        @JavascriptInterface
+        fun deliver(payload: String) {
+            activity.runOnUiThread { handlePayload(payload) }
+        }
+    }
+
+    fun start() {
+        if (store.diagnostics().dataFileFound) return
+        try {
+            val view = WebView(activity)
+            webView = view
+            view.visibility = View.INVISIBLE
+            view.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            view.settings.javaScriptEnabled = true
+            view.settings.domStorageEnabled = true
+            view.settings.allowFileAccess = false
+            view.settings.allowContentAccess = false
+            view.settings.javaScriptCanOpenWindowsAutomatically = false
+            view.settings.setSupportMultipleWindows(false)
+            view.settings.blockNetworkLoads = true
+            view.addJavascriptInterface(bridge, "NativeBridge")
+            view.webViewClient = object : WebViewClient() {
+                override fun onPageFinished(view: WebView, url: String) {
+                    if (!finished) view.evaluateJavascript(script(), null)
+                }
+            }
+            activity.addContentView(view, ViewGroup.LayoutParams(1, 1))
+            handler.postDelayed(timeout, 12_000)
+            // Capacitor's default Android origin is https://localhost.
+            view.loadDataWithBaseURL(
+                "https://localhost/",
+                "<!doctype html><html><head><meta charset=\"utf-8\"></head><body></body></html>",
+                "text/html",
+                "UTF-8",
+                "https://localhost/"
+            )
+        } catch (_: Exception) {
+            finish()
+        }
+    }
+
+    private fun script(): String {
+        val readIndexedDb = store.diagnostics().photoFiles == 0
+        return """
+            (async function() {
+              try {
+                const raw = localStorage.getItem('gym-weights-v1');
+                if (!raw) {
+                  NativeBridge.deliver(JSON.stringify({found:false}));
+                  return;
+                }
+                const photos = {};
+                let photoOverflow = false;
+                if ($readIndexedDb && indexedDB && typeof indexedDB.databases === 'function') {
+                  const databases = await indexedDB.databases();
+                  if (databases.some(item => item.name === 'gymblobs')) {
+                    const db = await new Promise((resolve, reject) => {
+                      const request = indexedDB.open('gymblobs', 1);
+                      request.onsuccess = () => resolve(request.result);
+                      request.onerror = () => reject(request.error);
+                    });
+                    if (db.objectStoreNames.contains('b')) {
+                      const records = await new Promise((resolve, reject) => {
+                        const tx = db.transaction('b', 'readonly');
+                        const store = tx.objectStore('b');
+                        const keysRequest = store.getAllKeys();
+                        const valuesRequest = store.getAll();
+                        tx.oncomplete = () => resolve({keys: keysRequest.result, values: valuesRequest.result});
+                        tx.onerror = () => reject(tx.error);
+                        tx.onabort = () => reject(tx.error);
+                      });
+                      let total = 0;
+                      for (let i = 0; i < records.keys.length; i++) {
+                        const key = records.keys[i];
+                        const value = records.values[i];
+                        if (typeof key !== 'string' || key.endsWith('_t') ||
+                            typeof value !== 'string' || !value.startsWith('data:image/')) continue;
+                        total += value.length;
+                        if (total > 24 * 1024 * 1024 || Object.keys(photos).length >= 500) {
+                          photoOverflow = true;
+                          for (const id of Object.keys(photos)) delete photos[id];
+                          break;
+                        }
+                        photos[key] = value;
+                      }
+                    }
+                    db.close();
+                  }
+                }
+                NativeBridge.deliver(JSON.stringify({found:true, data:raw, photos:photos, photoOverflow:photoOverflow}));
+              } catch (error) {
+                NativeBridge.deliver(JSON.stringify({found:false, error:String(error)}));
+              }
+            })();
+        """.trimIndent()
+    }
+
+    private fun handlePayload(raw: String) {
+        if (finished) return
+        try {
+            val decoded = JSONTokener(raw).nextValue() as? String ?: raw
+            val payload = JSONObject(decoded)
+            if (!payload.optBoolean("found")) {
+                finish()
+                return
+            }
+            // Re-check before writing in case another path created the native file.
+            if (store.diagnostics().dataFileFound) {
+                finish()
+                return
+            }
+            val legacyData = JSONObject(payload.getString("data"))
+            require(legacyData.optJSONArray("machines") != null) {
+                "Старые данные имеют неподдерживаемый формат"
+            }
+            val legacyPhotos = payload.optJSONObject("photos") ?: JSONObject()
+            val envelope = JSONObject()
+                .put("v", 2)
+                .put("photosIncluded", legacyPhotos.length() > 0)
+                .put("data", legacyData)
+                .put("photos", legacyPhotos)
+            val result = store.importText(envelope.toString())
+            val diagnostics = store.diagnostics()
+            val message = when {
+                !result.startsWith("Импортировано") -> "Не удалось перенести старые данные. Исходные данные не удалены."
+                payload.optBoolean("photoOverflow") -> "Данные перенесены. Фотографии из старого хранилища не скопированы из-за ограничения размера; исходное хранилище сохранено."
+                diagnostics.missingPhotos > 0 -> "Данные перенесены, но обнаружены отсутствующие фотографии. Старое хранилище не удалено."
+                else -> "Старые данные успешно перенесены."
+            }
+            Toast.makeText(activity, message, Toast.LENGTH_LONG).show()
+        } catch (_: Exception) {
+            Toast.makeText(activity, "Не удалось перенести старые данные. Исходное хранилище не изменено.", Toast.LENGTH_LONG).show()
+        } finally {
+            finish()
+        }
+    }
+
+    private fun finish() {
+        if (finished) return
+        finished = true
+        handler.removeCallbacks(timeout)
+        webView?.let { view ->
+            view.stopLoading()
+            view.removeJavascriptInterface("NativeBridge")
+            (view.parent as? ViewGroup)?.removeView(view)
+            view.destroy()
+        }
+        webView = null
+    }
+}
