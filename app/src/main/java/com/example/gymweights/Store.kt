@@ -134,10 +134,26 @@ class Store(private val c: Context) {
     }
 
     fun import(u: Uri): String = runCatching {
-        importText(c.contentResolver.openInputStream(u)!!.use { it.readBytes().decodeToString() })
-    }.getOrDefault("Не удалось прочитать файл")
+        val maxBackupBytes = 96L * 1024L * 1024L
+        val input = c.contentResolver.openInputStream(u) ?: error("Не удалось открыть файл")
+        val bytes = input.use { stream ->
+            val out = java.io.ByteArrayOutputStream()
+            val buffer = ByteArray(8192)
+            var total = 0L
+            while (true) {
+                val count = stream.read(buffer)
+                if (count < 0) break
+                total += count
+                require(total <= maxBackupBytes) { "Резервная копия слишком большая" }
+                out.write(buffer, 0, count)
+            }
+            out.toByteArray()
+        }
+        importText(bytes.decodeToString())
+    }.getOrDefault("Не удалось прочитать файл или резервная копия слишком большая")
 
     fun importText(text: String): String = try {
+        require(text.length <= 96 * 1024 * 1024) { "Резервная копия слишком большая" }
         val p = JSONObject(text)
         val d = p.optJSONObject("data") ?: p
         require(d.optJSONArray("machines") != null)
@@ -161,12 +177,17 @@ class Store(private val c: Context) {
             }
             p.getJSONObject("photos")
         } else null
+        require((incomingPhotos?.length() ?: 0) <= 500) { "Слишком много фотографий в копии" }
         val decodedPhotos = linkedMapOf<String, ByteArray>()
+        var totalPhotoBytes = 0L
         incomingPhotos?.keys()?.forEach { id ->
             require(id.matches(Regex("[A-Za-z0-9_-]+")))
             val encoded = incomingPhotos.getString(id).substringAfter(',')
+            require(encoded.length <= 24 * 1024 * 1024) { "Слишком большой файл фотографии" }
             val bytes = Base64.decode(encoded, Base64.DEFAULT)
             require(bytes.isNotEmpty())
+            totalPhotoBytes += bytes.size
+            require(totalPhotoBytes <= 64L * 1024L * 1024L) { "Общий размер фотографий слишком большой" }
             val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
             android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
             require(bounds.outWidth > 0 && bounds.outHeight > 0) { "Повреждённое изображение" }
