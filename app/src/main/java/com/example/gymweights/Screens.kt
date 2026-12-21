@@ -513,8 +513,26 @@ fun History(s: Store) {
         val end = Calendar.getInstance().apply { timeInMillis = start; add(Calendar.WEEK_OF_YEAR, 1) }.timeInMillis
         visits.filter { it.optLong("s") >= start && it.optLong("s") < end }.sumOf { volume(setsFor(it)) }
     }
-    val monthVisits = visits.filter { it.optLong("s") >= now - 30L * 24 * 60 * 60 * 1000 }
+    var shift by remember { mutableIntStateOf(0) }
+    val month = Calendar.getInstance().apply {
+        set(Calendar.DAY_OF_MONTH, 1)
+        set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+        add(Calendar.MONTH, shift)
+    }
+    val periodStart = month.timeInMillis
+    val nextPeriodStart = (month.clone() as Calendar).apply { add(Calendar.MONTH, 1) }.timeInMillis
+    val previousPeriodStart = (month.clone() as Calendar).apply { add(Calendar.MONTH, -1) }.timeInMillis
+    val monthVisits = visits.filter { it.optLong("s") >= periodStart && it.optLong("s") < nextPeriodStart }
+    val previousVisits = visits.filter { it.optLong("s") >= previousPeriodStart && it.optLong("s") < periodStart }
     val monthSets = monthVisits.flatMap(::setsFor)
+    val previousSets = previousVisits.flatMap(::setsFor)
+    val previousVolume = volume(previousSets)
+    fun changeLabel(current: Double, previous: Double, unit: String): String {
+        val delta = current - previous
+        val sign = if (delta > 0) "+" else ""
+        val percent = if (previous > 0.0) " (${if (delta > 0) "+" else ""}${fmt(delta / previous * 100)}%)" else ""
+        return "$sign${fmt(delta)} $unit$percent"
+    }
     fun muscle(machine: JSONObject): String {
         val saved = machine.optString("mg")
         val key = saved.takeIf { value -> MUSCLE_GROUPS.any { it.first == value } } ?: inferMuscleGroup(machine)
@@ -535,10 +553,17 @@ fun History(s: Store) {
     Block {
         Text("СИЛОВАЯ СТАТИСТИКА", fontSize = 11.sp, fontWeight = FontWeight.Bold,
             letterSpacing = .9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton({ shift-- }) { Text("‹") }
+            Text(date(month.timeInMillis, "LLLL yyyy"), Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+            TextButton({ if (shift < 0) shift++ }) {
+                Text("›", color = if (shift < 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f)) {
                 Text("\${monthVisits.size}", fontSize = 25.sp, fontWeight = FontWeight.Bold)
-                Text("тренировок за 30 дней", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("тренировок за месяц", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Column(Modifier.weight(1f)) {
                 Text("\${monthSets.size}", fontSize = 25.sp, fontWeight = FontWeight.Bold)
@@ -548,13 +573,25 @@ fun History(s: Store) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f)) {
                 Text(fmt(monthVolume), fontSize = 23.sp, fontWeight = FontWeight.Bold)
-                Text("общий объём, кг за 30 дней", fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("общий объём, кг за месяц", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Column(Modifier.weight(1f)) {
                 Text(fmt(averageSessionVolume), fontSize = 23.sp, fontWeight = FontWeight.Bold)
-                Text("средний объём за тренировку, кг", fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("средний объём за тренировку, кг", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text("СРАВНЕНИЕ С ПРЕДЫДУЩИМ МЕСЯЦЕМ", fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                letterSpacing = .7.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Тренировки: ${changeLabel(monthVisits.size.toDouble(), previousVisits.size.toDouble(), "шт.")}",
+                fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            Text("Рабочие подходы: ${changeLabel(monthSets.size.toDouble(), previousSets.size.toDouble(), "шт.")}",
+                fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            Text("Объём: ${changeLabel(monthVolume, previousVolume, "кг")}",
+                fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            if (previousVisits.isEmpty()) {
+                Text("За предыдущий месяц тренировок не найдено — сравнение начнётся после появления данных.",
+                    fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -574,7 +611,7 @@ fun History(s: Store) {
         }
         Text("Объём по неделям · кг", fontWeight = FontWeight.SemiBold)
         Chart(weeklyVolume, weekStarts)
-        Text("Распределение нагрузки по группам мышц · 30 дней",
+        Text("Распределение нагрузки по группам мышц · выбранный месяц",
             fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
         if (muscleVolume.isEmpty()) {
             Text("Добавляй рабочие подходы — здесь появится статистика.",
@@ -598,8 +635,6 @@ fun History(s: Store) {
             fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 
-    var shift by remember { mutableIntStateOf(0) }
-    val month = Calendar.getInstance().apply { set(Calendar.DAY_OF_MONTH, 1); add(Calendar.MONTH, shift) }
     val prefix = date(month.timeInMillis, "yyyy-MM")
     val dailyStats = visits.groupBy { day(it.optLong("s")) }.mapValues { (_, dayVisits) ->
         val daySets = dayVisits.flatMap(::setsFor)
