@@ -323,7 +323,7 @@ fun Machine(s: Store, m: JSONObject, back: () -> Unit) {
             }
             Column(Modifier.weight(1f)) {
                 Text("${work.size}", fontSize = 23.sp, fontWeight = FontWeight.Bold)
-                Text("рабочих подходов", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("подходов с весом", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         Text("Сравнение с предыдущей тренировкой", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
@@ -551,7 +551,7 @@ fun History(s: Store) {
     val bestPersonalRecord = personalRecords.maxByOrNull { it.second.optDouble("w") }
 
     Block {
-        Text("СИЛОВАЯ СТАТИСТИКА", fontSize = 11.sp, fontWeight = FontWeight.Bold,
+        Text("СТАТИСТИКА ЗАЛА", fontSize = 11.sp, fontWeight = FontWeight.Bold,
             letterSpacing = .9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton({ shift-- }) { Text("‹") }
@@ -562,12 +562,12 @@ fun History(s: Store) {
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f)) {
-                Text("\${monthVisits.size}", fontSize = 25.sp, fontWeight = FontWeight.Bold)
-                Text("тренировок за месяц", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("${monthVisits.size}", fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                Text("посещений зала за месяц", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Column(Modifier.weight(1f)) {
-                Text("\${monthSets.size}", fontSize = 25.sp, fontWeight = FontWeight.Bold)
-                Text("рабочих подходов", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("${monthSets.size}", fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                Text("подходов с весом", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -581,7 +581,7 @@ fun History(s: Store) {
             }
         }
         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text("СРАВНЕНИЕ С ПРЕДЫДУЩИМ МЕСЯЦЕМ", fontSize = 10.sp, fontWeight = FontWeight.Bold,
+            Text("СРАВНЕНИЕ С ПРОШЛЫМ МЕСЯЦЕМ", fontSize = 10.sp, fontWeight = FontWeight.Bold,
                 letterSpacing = .7.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text("Тренировки: ${changeLabel(monthVisits.size.toDouble(), previousVisits.size.toDouble(), "шт.")}",
                 fontSize = 12.sp, fontWeight = FontWeight.Medium)
@@ -609,9 +609,9 @@ fun History(s: Store) {
                     maxLines = 2)
             }
         }
-        Text("Объём по неделям · кг", fontWeight = FontWeight.SemiBold)
+        Text("Сколько килограммов поднято за неделю", fontWeight = FontWeight.SemiBold)
         Chart(weeklyVolume, weekStarts)
-        Text("Распределение нагрузки по группам мышц · выбранный месяц",
+        Text("Какие группы мышц тренировались в этом месяце",
             fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
         if (muscleVolume.isEmpty()) {
             Text("Добавляй рабочие подходы — здесь появится статистика.",
@@ -622,7 +622,7 @@ fun History(s: Store) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(name, Modifier.weight(1f), fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                        Text("\${fmt(amount)} кг", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("${fmt(amount)} кг", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Box(Modifier.fillMaxWidth().height(7.dp).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp))) {
                         Box(Modifier.fillMaxWidth((amount / maxMuscle).toFloat().coerceIn(0f, 1f)).fillMaxHeight()
@@ -734,7 +734,7 @@ fun History(s: Store) {
                     }
                     Column(Modifier.weight(1f)) {
                         Text("${selectedDaySets.size}", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                        Text("рабочих подходов", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("подходов с весом", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Column(Modifier.weight(1f)) {
                         Text("${fmt(volume(selectedDaySets))} кг", fontSize = 20.sp, fontWeight = FontWeight.Bold)
@@ -1010,6 +1010,17 @@ fun Settings(s: Store) {
     val pick = rememberLauncherForActivityResult(OpenDocument()) { u -> if (u != null) msg = s.import(u) }
     val storage = s.diagnostics()
     Title("Настройки")
+    Block {
+        Text("Как использовать приложение", fontWeight = FontWeight.Bold)
+        Choice(listOf("simple" to "Дневник веса и замеров", "full" to "Полный дневник тренировок"), st.optString("appMode", "full")) {
+            st.put("appMode", it); s.save()
+        }
+        Text("Первый режим — для веса и замеров. Полный режим также включает тренировки, историю и статистику.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+        Text("Отображение человека", fontWeight = FontWeight.Bold)
+        Choice(listOf("male" to "Мужчина", "female" to "Девушка"), st.optString("gender", "male")) {
+            st.put("gender", it); s.save()
+        }
+    }
     Block {
         Text("Тема")
         Choice(listOf("auto" to "Авто", "light" to "Светлая", "dark" to "Тёмная"), st.optString("mode", "auto")) { st.put("mode", it); s.save() }
