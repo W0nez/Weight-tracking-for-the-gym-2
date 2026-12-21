@@ -362,6 +362,18 @@ class Store(private val c: Context) {
         var oldPhotosMoved = false
         var newPhotosInstalled = false
         val previousData = data
+
+        // Never silently discard the only remaining copy of the previous photos.
+        // If restoring the directory fails, leave backupDir untouched for recovery.
+        fun restorePreviousPhotos(): Boolean {
+            if (!oldPhotosMoved) return true
+            if (!backupDir.isDirectory) return false
+            if (photoDir.exists() && !photoDir.deleteRecursively()) return false
+            if (!backupDir.renameTo(photoDir)) return false
+            oldPhotosMoved = false
+            return true
+        }
+
         try {
             if (incomingPhotos != null) {
                 require(stageDir.mkdirs() || stageDir.isDirectory)
@@ -411,8 +423,12 @@ class Store(private val c: Context) {
             if (broken) {
                 data = previousData
                 if (newPhotosInstalled) photoDir.deleteRecursively()
-                if (oldPhotosMoved) backupDir.renameTo(photoDir)
-                "Не удалось сохранить данные"
+                val restored = restorePreviousPhotos()
+                if (restored) {
+                    "Не удалось сохранить данные; прежние фотографии восстановлены"
+                } else {
+                    "Не удалось сохранить данные. Прежние фотографии сохранены в резервной папке приложения; не очищайте данные приложения"
+                }
             } else {
                 if (oldPhotosMoved) backupDir.deleteRecursively()
                 "Импортировано тренажёров: ${data.getJSONArray("machines").length()}"
@@ -420,7 +436,9 @@ class Store(private val c: Context) {
         } catch (e: Exception) {
             data = previousData
             if (newPhotosInstalled) photoDir.deleteRecursively()
-            if (oldPhotosMoved && backupDir.exists()) backupDir.renameTo(photoDir)
+            if (!restorePreviousPhotos()) {
+                return "Не удалось применить копию. Прежние фотографии сохранены в резервной папке приложения; не очищайте данные приложения"
+            }
             throw e
         } finally {
             stageDir.deleteRecursively()
