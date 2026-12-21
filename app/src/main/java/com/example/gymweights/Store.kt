@@ -172,7 +172,18 @@ class Store(private val c: Context) {
                 }
             }
         }
-        validateObjectArray(d.optJSONArray("machines"))
+        val machines = d.optJSONArray("machines")
+        validateObjectArray(machines)
+        if (machines != null) {
+            for (index in 0 until machines.length()) {
+                val machine = machines.getJSONObject(index)
+                if (machine.has("e")) {
+                    val entries = machine.optJSONArray("e")
+                        ?: error("Некорректная история упражнения")
+                    validateObjectArray(entries)
+                }
+            }
+        }
         validateObjectArray(d.optJSONArray("visits"))
         validateObjectArray(d.optJSONArray("photos"))
         d.optJSONObject("body")?.let { body ->
