@@ -346,7 +346,7 @@ class Store(private val c: Context) {
             }
         }
 
-        // Сначала полностью проверяем и декодируем фото, не меняя текущие файлы.
+        // Подготавливаем фотографии во временном каталоге, не меняя текущие файлы.
         // New backups explicitly record whether photos were included. Older v2 backups
         // have no flag, so their photos object retains the historical import behavior.
         // Legacy v2 backups have no photosIncluded flag and always carried a photos object.
@@ -365,7 +365,6 @@ class Store(private val c: Context) {
             }
             p.getJSONObject("photos")
         } else null
-        require((incomingPhotos?.length() ?: 0) <= 500) { "Слишком много фотографий в копии" }
         val photoCount = incomingPhotos?.length() ?: 0
         require(photoCount <= 500) { "Слишком много фотографий в копии" }
 
