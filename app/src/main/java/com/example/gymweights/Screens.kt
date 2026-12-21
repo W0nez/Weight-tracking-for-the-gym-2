@@ -601,7 +601,11 @@ fun History(s: Store) {
     var shift by remember { mutableIntStateOf(0) }
     val month = Calendar.getInstance().apply { set(Calendar.DAY_OF_MONTH, 1); add(Calendar.MONTH, shift) }
     val prefix = date(month.timeInMillis, "yyyy-MM")
-    val marked = visits.map { day(it.optLong("s")) }.toSet()
+    val dailyStats = visits.groupBy { day(it.optLong("s")) }.mapValues { (_, dayVisits) ->
+        val daySets = dayVisits.flatMap(::setsFor)
+        dayVisits.size to volume(daySets)
+    }
+    val marked = dailyStats.keys
     var selectedDay by remember { mutableStateOf<String?>(null) }
     var exerciseFilter by remember { mutableStateOf("all") }
     val exerciseOptions = machines.map { machine ->
@@ -631,27 +635,43 @@ fun History(s: Store) {
             Row {
                 (week + List(7 - week.size) { "" }).forEach { d ->
                     val dateKey = d.toIntOrNull()?.let { "$prefix-%02d".format(it) }
-                    val on = dateKey != null && dateKey in marked
+                    val stats = dateKey?.let { dailyStats[it] }
                     val selected = dateKey != null && dateKey == selectedDay
-                    Box(
-                        Modifier.weight(1f).height(34.dp)
+                    Column(
+                        Modifier.weight(1f).padding(vertical = 2.dp)
+                            .height(43.dp)
                             .background(
                                 when {
                                     selected -> MaterialTheme.colorScheme.tertiary
-                                    on -> MaterialTheme.colorScheme.primary.copy(alpha = .22f)
+                                    stats != null -> MaterialTheme.colorScheme.primary.copy(alpha = .16f)
                                     else -> Color.Transparent
-                                }, CircleShape
+                                }, RoundedCornerShape(9.dp)
                             )
                             .clickable { if (dateKey != null) selectedDay = if (selectedDay == dateKey) null else dateKey },
-                        Alignment.Center
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
                     ) {
-                        Text(d, color = when {
-                            selected -> MaterialTheme.colorScheme.onTertiary
-                            else -> MaterialTheme.colorScheme.onSurface
-                        })
+                        Text(d, fontSize = 12.sp, color = if (selected)
+                            MaterialTheme.colorScheme.onTertiary else MaterialTheme.colorScheme.onSurface)
+                        if (stats != null) {
+                            Text("${stats.first} тр.", fontSize = 8.sp,
+                                color = if (selected) MaterialTheme.colorScheme.onTertiary
+                                    else MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Bold)
+                            if (stats.second > 0) Text("${fmt(stats.second)} кг", fontSize = 7.sp,
+                                color = if (selected) MaterialTheme.colorScheme.onTertiary
+                                    else MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                 }
             }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text("Занятия отмечены цветом", fontSize = 10.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Число — тренировки · кг — рабочий объём",
+                fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 
