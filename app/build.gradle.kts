@@ -1,5 +1,6 @@
 plugins { id("com.android.application"); id("org.jetbrains.kotlin.android"); id("org.jetbrains.kotlin.plugin.compose") }
 val run = (System.getenv("GITHUB_RUN_NUMBER") ?: "0").toInt()
+val keystoreFile = System.getenv("KEYSTORE_FILE")
 android {
     namespace = "com.example.gymweights"
     compileSdk = 35
@@ -8,15 +9,19 @@ android {
         minSdk = 28; targetSdk = 35
         versionCode = 100 + run
         versionName = "2.0.$run"
-        buildConfigField("String", "REPO", "\"${System.getenv("GITHUB_REPOSITORY") ?: "W0nez/Weight-tracking-for-the-gym-2"}\"")
+        buildConfigField("String", "REPO", "\"\u0024{System.getenv("GITHUB_REPOSITORY") ?: "W0nez/Weight-tracking-for-the-gym-2"}\"")
     }
     signingConfigs { create("release") {
-        System.getenv("KEYSTORE_FILE")?.let { storeFile = file(it) }
-        storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
-        keyAlias = System.getenv("ANDROID_KEY_ALIAS")
-        keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+        if (keystoreFile != null) {
+            storeFile = file(keystoreFile)
+            storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+            keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+            keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+        }
     } }
-    buildTypes { release { signingConfig = signingConfigs.getByName("release") } }
+    buildTypes { release {
+        if (keystoreFile != null) signingConfig = signingConfigs.getByName("release")
+    } }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
