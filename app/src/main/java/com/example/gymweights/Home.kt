@@ -58,6 +58,7 @@ fun Home(s: Store, gender: String = "male", appMode: String = "full", onSettings
         }
     }
 
+    if (appMode == "full") {
     Card(Modifier.fillMaxWidth(), RoundedCornerShape(28.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF08090A))) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -91,32 +92,30 @@ fun Home(s: Store, gender: String = "male", appMode: String = "full", onSettings
         }
     }
 
+    }
+
     Card(Modifier.fillMaxWidth(), RoundedCornerShape(26.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF202226))) {
         Column(Modifier.padding(17.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("АКТИВНОСТЬ ЗА 48 ЧАСОВ", color = Color(0xFF9CA1A8), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
-                    Text(when { load < 7 -> "Низкая активность"; load < 14 -> "Умеренная активность"; else -> "Высокая активность" },
+                    Text("ЧТО ТРЕНИРОВАЛОСЬ ЗА ПОСЛЕДНИЕ 48 ЧАСОВ", color = Color(0xFF9CA1A8), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                    Text(if (recent.isEmpty()) "Пока нет новых записей" else "Есть недавние записи",
                         color = Color.White, fontWeight = FontWeight.Bold, fontSize = 19.sp)
-                    Text("Условный индекс по количеству записей, не оценка восстановления", color = Color(0xFF92969D), fontSize = 11.sp)
+                    Text("Подсвечены группы мышц, по которым добавлялись упражнения.", color = Color(0xFF92969D), fontSize = 11.sp)
                 }
                 Column(horizontalAlignment = Alignment.End) {
-                    Text("%.1f".format(Locale.US, load), color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-                    Text("из 21", color = Color(0xFF8F949B), fontSize = 11.sp)
+                    Text("${recent.size}", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                    Text("записей", color = Color(0xFF8F949B), fontSize = 11.sp)
                 }
             }
             Canvas(Modifier.fillMaxWidth().height(220.dp)) {
                 val u = size.height / 100f
                 body(size.width * .31f, u, false, tired, gender)
                 body(size.width * .67f, u, true, tired, gender)
-                val x = size.width - 9 * density
-                drawLine(Brush.verticalGradient(listOf(Color(0xFFFF5B55), ORANGE, TEAL)), Offset(x, 5 * u), Offset(x, 95 * u), 5 * density, StrokeCap.Round)
-                val y = 95 * u - (load / 21).toFloat() * 90 * u
-                drawCircle(ORANGE, 8 * density, Offset(x, y))
-                drawCircle(Color(0xFFFFE6A1), 8 * density, Offset(x, y), style = Stroke(2 * density))
+
             }
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                LegendDot(TEAL, "Нет записей"); LegendDot(ORANGE, "Есть записи"); LegendDot(Color(0xFF747B84), "Без оценки")
+                LegendDot(TEAL, "Нет недавних записей"); LegendDot(ORANGE, "Есть записи")
             }
         }
     }
@@ -124,7 +123,7 @@ fun Home(s: Store, gender: String = "male", appMode: String = "full", onSettings
     Card(Modifier.fillMaxWidth(), RoundedCornerShape(26.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF202226))) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("ТВОЯ АКТИВНОСТЬ", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp, letterSpacing = .6.sp)
+                Text("ПОСЕЩЕНИЯ ЗАЛА ЗА МЕСЯЦ", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp, letterSpacing = .6.sp)
                 Spacer(Modifier.weight(1f))
                 Text("${visits.size} посещ.", color = Color(0xFF969BA2), fontSize = 11.sp)
             }
