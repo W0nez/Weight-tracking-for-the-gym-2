@@ -509,7 +509,22 @@ fun History(s: Store) {
     val prefix = date(month.timeInMillis, "yyyy-MM")
     val marked = visits.map { day(it.optLong("s")) }.toSet()
     var selectedDay by remember { mutableStateOf<String?>(null) }
-    val visibleVisits = selectedDay?.let { selected -> visits.filter { day(it.optLong("s")) == selected } } ?: visits
+    var exerciseFilter by remember { mutableStateOf("all") }
+    val exerciseOptions = machines.map { machine ->
+        val id = machine.optString("id")
+        val name = machine.optString("n", "Упражнение")
+        (id.ifBlank { "name:$name" }) to name
+    }.distinctBy { it.first }.sortedBy { it.second.lowercase() }
+    fun matchesExercise(pair: Pair<JSONObject, JSONObject>): Boolean {
+        if (exerciseFilter == "all") return true
+        val machine = pair.first
+        val key = machine.optString("id").ifBlank { "name:${machine.optString("n", "Упражнение")}" }
+        return key == exerciseFilter
+    }
+    val visibleVisits = visits.filter { visit ->
+        (selectedDay == null || day(visit.optLong("s")) == selectedDay) &&
+            (exerciseFilter == "all" || setsFor(visit).any { matchesExercise(it) })
+    }
     Block {
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton({ shift-- }) { Text("‹") }
@@ -563,22 +578,31 @@ fun History(s: Store) {
         }, enabled = from != null) { Text("Добавить") }
     }
 
-    if (selectedDay != null) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Тренировки за $selectedDay", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-            TextButton({ selectedDay = null }) { Text("Показать все") }
+    Block {
+        Text("ФИЛЬТР ПО УПРАЖНЕНИЮ", fontSize = 10.sp, fontWeight = FontWeight.Bold,
+            letterSpacing = .8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Choice(listOf("all" to "Все упражнения") + exerciseOptions, exerciseFilter) { exerciseFilter = it }
+        if (selectedDay != null || exerciseFilter != "all") {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Найдено тренировок: ${visibleVisits.size}", Modifier.weight(1f),
+                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                TextButton({ selectedDay = null; exerciseFilter = "all" }) { Text("Сбросить фильтры") }
+            }
         }
-        if (visibleVisits.isEmpty()) {
-            Text("В этот день тренировок нет.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+    }
+    if (visibleVisits.isEmpty()) {
+        Text(if (selectedDay != null) "За выбранную дату подходящих тренировок нет." else "Тренировок с этим упражнением пока нет.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     visibleVisits.forEach { visit ->
         val index = visits.indexOf(visit)
         val start = visit.optLong("s")
-        val sets = setsFor(visit)
+        val allSets = setsFor(visit)
+        val sets = allSets.filter { matchesExercise(it) }
         val totalVolume = volume(sets)
         val previousData = visits.drop(index + 1).firstNotNullOfOrNull { candidate ->
-            setsFor(candidate).takeIf { it.isNotEmpty() }?.let { candidate to it }
+            val candidateSets = setsFor(candidate).filter { matchesExercise(it) }
+            candidateSets.takeIf { it.isNotEmpty() }?.let { candidate to it }
         }
         val previousSets = previousData?.second
         val previousVolume = previousSets?.let(::volume)
