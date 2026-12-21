@@ -183,6 +183,7 @@ fun Chart(v: List<Double>, times: List<Long>, record: Double? = null) {
     }
     val line = MaterialTheme.colorScheme.primary
     val gold = MaterialTheme.colorScheme.tertiary
+    val grid = MaterialTheme.colorScheme.outline.copy(alpha = .18f)
     val all = v + listOfNotNull(record)
     val lo = all.min(); val hi = all.max()
     val span = (hi - lo).takeIf { it > 0 } ?: 1.0
@@ -202,7 +203,7 @@ fun Chart(v: List<Double>, times: List<Long>, record: Double? = null) {
         fun y(a: Double) = (size.height - 12.dp.toPx()) * (1 - (a - lo) / span).toFloat() + 6.dp.toPx()
         repeat(4) { i ->
             val yy = size.height * i / 3f
-            drawLine(MaterialTheme.colorScheme.outline.copy(alpha = .18f), Offset(0f, yy), Offset(size.width, yy), 1.dp.toPx())
+            drawLine(grid, Offset(0f, yy), Offset(size.width, yy), 1.dp.toPx())
         }
         val p = v.mapIndexed { i, a ->
             Offset(if (v.size == 1) size.width / 2 else size.width * i / (v.size - 1), y(a))
