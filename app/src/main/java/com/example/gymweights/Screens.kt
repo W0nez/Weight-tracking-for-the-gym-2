@@ -590,6 +590,46 @@ fun History(s: Store) {
             }
         }
     }
+    if (exerciseFilter != "all") {
+        val exerciseHistory = visits.asReversed().mapNotNull { visit ->
+            val exerciseSets = setsFor(visit).filter { matchesExercise(it) }
+            if (exerciseSets.isEmpty()) null else Triple(
+                visit.optLong("s"),
+                exerciseSets.maxOfOrNull { value(it.second, "e") } ?: 0.0,
+                volume(exerciseSets)
+            )
+        }
+        Block {
+            Text("ДИНАМИКА УПРАЖНЕНИЯ", fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                letterSpacing = .9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(exerciseOptions.firstOrNull { it.first == exerciseFilter }?.second ?: "Выбранное упражнение",
+                fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            if (exerciseHistory.isEmpty()) {
+                Text("Недостаточно данных для графика.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                val best = exerciseHistory.maxOf { it.second }
+                val latest = exerciseHistory.last()
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text(fmt(latest.second), fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                        Text("расчётный 1ПМ, кг", fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text(fmt(latest.third), fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                        Text("объём последней тренировки, кг", fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                Text("Динамика расчётного 1ПМ · кг", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                Chart(exerciseHistory.map { it.second }, exerciseHistory.map { it.first }, best)
+                Text("Объём по тренировкам · кг", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                Chart(exerciseHistory.map { it.third }, exerciseHistory.map { it.first })
+                Text("1ПМ рассчитывается по рабочим подходам и не является фактически проверенным максимумом.",
+                    fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
     if (visibleVisits.isEmpty()) {
         Text(if (selectedDay != null) "За выбранную дату подходящих тренировок нет." else "Тренировок с этим упражнением пока нет.",
             color = MaterialTheme.colorScheme.onSurfaceVariant)
