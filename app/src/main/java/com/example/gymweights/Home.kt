@@ -7,6 +7,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.geometry.*
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -20,7 +21,7 @@ private val TEAL = Color(0xFF42D8C2)
 private val ORANGE = Color(0xFFFFB52E)
 private val LIME = Color(0xFFD4FF32)
 private val BLUE = Color(0xFF35BDF2)
-private val GROUPS = mapOf("legs" to "Ноги и плечи", "back" to "Спина", "chest" to "Грудь", "shoulders" to "Плечи", "arms" to "Руки")
+private val GROUPS = mapOf("legs" to "Ноги", "back" to "Спина", "chest" to "Грудь", "shoulders" to "Плечи", "arms" to "Руки")
 
 private fun group(m: JSONObject): String {
     val n = m.optString("n").lowercase()
@@ -68,7 +69,7 @@ fun Home(s: Store, onSettings: () -> Unit = {}) {
             }
             Text(if (active != null) "Твоя тренировка" else next?.let { GROUPS[it.key] ?: "Следующая тренировка" } ?: "Начни свой дневник",
                 color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
-            Text(if (active != null) "В зале с ${date(active.optLong("s"), "HH:mm")}" else if (next != null) "${next.value.size} упражнений  •  около 37 мин" else "Добавь упражнения и начни отслеживать прогресс",
+            Text(if (active != null) "В зале с ${date(active.optLong("s"), "HH:mm")}" else if (next != null) "${next.value.size} упражнений в дневнике" else "Добавь упражнения и начни отслеживать прогресс",
                 color = Color(0xFF9A9DA2), fontSize = 13.sp)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
