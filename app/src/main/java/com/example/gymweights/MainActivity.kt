@@ -237,29 +237,34 @@ private class LegacyWebStorageMigration(
                       request.onerror = () => reject(request.error);
                     });
                     if (db.objectStoreNames.contains('b')) {
-                      const records = await new Promise((resolve, reject) => {
-                        const tx = db.transaction('b', 'readonly');
-                        const objectStore = tx.objectStore('b');
-                        const keysRequest = objectStore.getAllKeys();
-                        const valuesRequest = objectStore.getAll();
-                        tx.oncomplete = () => resolve({keys: keysRequest.result, values: valuesRequest.result});
-                        tx.onerror = () => reject(tx.error);
-                        tx.onabort = () => reject(tx.error);
-                      });
-                      let total = 0;
-                      for (let i = 0; i < records.keys.length; i++) {
-                        const key = records.keys[i];
-                        const value = records.values[i];
-                        if (typeof key !== 'string' || key.endsWith('_t') ||
-                            !referencedPhotoIds.has(key) ||
-                            typeof value !== 'string' || !value.startsWith('data:image/')) continue;
-                        total += value.length;
-                        if (total > 24 * 1024 * 1024 || Object.keys(photos).length >= 500) {
-                          photoStatus = 'overflow';
-                          for (const id of Object.keys(photos)) delete photos[id];
-                          break;
-                        }
-                        photos[key] = value;
+                      if (referencedPhotoIds.size > 500) {
+                        photoStatus = 'overflow';
+                      } else {
+                        // Read only referenced keys. getAll() would load every orphaned
+                        // image into WebView memory before filtering it in JavaScript.
+                        await new Promise((resolve, reject) => {
+                          const tx = db.transaction('b', 'readonly');
+                          const objectStore = tx.objectStore('b');
+                          let total = 0;
+                          for (const key of referencedPhotoIds) {
+                            const request = objectStore.get(key);
+                            request.onsuccess = () => {
+                              if (photoStatus === 'overflow') return;
+                              const value = request.result;
+                              if (typeof value !== 'string' || !value.startsWith('data:image/')) return;
+                              total += value.length;
+                              if (total > 24 * 1024 * 1024) {
+                                photoStatus = 'overflow';
+                                for (const id of Object.keys(photos)) delete photos[id];
+                                return;
+                              }
+                              photos[key] = value;
+                            };
+                          }
+                          tx.oncomplete = () => resolve();
+                          tx.onerror = () => reject(tx.error);
+                          tx.onabort = () => reject(tx.error);
+                        });
                       }
                     }
                   } catch (photoError) {
