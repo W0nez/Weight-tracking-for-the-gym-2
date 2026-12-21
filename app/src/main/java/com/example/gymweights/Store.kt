@@ -366,27 +366,8 @@ class Store(private val c: Context) {
             p.getJSONObject("photos")
         } else null
         require((incomingPhotos?.length() ?: 0) <= 500) { "Слишком много фотографий в копии" }
-        val decodedPhotos = linkedMapOf<String, ByteArray>()
-        var totalPhotoBytes = 0L
-        incomingPhotos?.keys()?.forEach { id ->
-            require(id.matches(Regex("[A-Za-z0-9_-]+")))
-            val encoded = incomingPhotos.getString(id).substringAfter(',')
-            require(encoded.length <= 24 * 1024 * 1024) { "Слишком большой файл фотографии" }
-            val bytes = Base64.decode(encoded, Base64.DEFAULT)
-            require(bytes.isNotEmpty())
-            totalPhotoBytes += bytes.size
-            require(totalPhotoBytes <= 64L * 1024L * 1024L) { "Общий размер фотографий слишком большой" }
-            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-            require(bounds.outWidth > 0 && bounds.outHeight > 0) { "Повреждённое изображение" }
-            var sample = 1
-            while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 1024) sample *= 2
-            val checkOptions = android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
-            val checkedBitmap = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, checkOptions)
-                ?: error("Не удалось проверить изображение")
-            checkedBitmap.recycle()
-            decodedPhotos[id] = bytes
-        }
+        val photoCount = incomingPhotos?.length() ?: 0
+        require(photoCount <= 500) { "Слишком много фотографий в копии" }
 
         val photoDir = File(c.filesDir, "photos")
         val stageDir = File(c.filesDir, "photos-import-${uid()}")
@@ -409,37 +390,60 @@ class Store(private val c: Context) {
         try {
             if (incomingPhotos != null) {
                 require(stageDir.mkdirs() || stageDir.isDirectory)
-                decodedPhotos.forEach { (id, bytes) ->
-                    // Flush staged originals before switching the live photo directory.
-                    java.io.FileOutputStream(File(stageDir, "$id.jpg")).use { output ->
-                        output.write(bytes)
-                        output.flush()
-                        output.fd.sync()
+                var totalPhotoBytes = 0L
+                incomingPhotos.keys().forEach { id ->
+                    require(id.matches(Regex("[A-Za-z0-9_-]+"))) {
+                        "Некорректный идентификатор фотографии"
                     }
-
-                    // Backups contain original photos, not separate thumbnails.
-                    // Rebuild thumbnails during import so the gallery can render efficiently.
+                    val encoded = incomingPhotos.getString(id).substringAfter(',')
+                    require(encoded.length <= 24 * 1024 * 1024) {
+                        "Слишком большой файл фотографии"
+                    }
+                    // Decode and stage one image at a time instead of retaining every
+                    // decoded photo byte array until the whole archive has been parsed.
+                    val bytes = Base64.decode(encoded, Base64.DEFAULT)
+                    require(bytes.isNotEmpty()) { "Пустой файл фотографии" }
+                    totalPhotoBytes += bytes.size
+                    require(totalPhotoBytes <= 64L * 1024L * 1024L) {
+                        "Общий размер фотографий слишком большой"
+                    }
                     val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
                     android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                    require(bounds.outWidth > 0 && bounds.outHeight > 0) { "Повреждённое изображение" }
                     var sample = 1
-                    while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 520) sample *= 2
+                    while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 1024) sample *= 2
                     val options = android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
                     val bitmap = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
-                        ?: error("Не удалось создать миниатюру")
-                    val scale = minOf(1f, 260f / maxOf(bitmap.width, bitmap.height))
-                    val thumbnail = if (scale < 1f) android.graphics.Bitmap.createScaledBitmap(
-                        bitmap,
-                        maxOf(1, (bitmap.width * scale).toInt()),
-                        maxOf(1, (bitmap.height * scale).toInt()),
-                        true
-                    ) else bitmap
-                    java.io.FileOutputStream(File(stageDir, "${id}_t.jpg")).use { output ->
-                        check(thumbnail.compress(android.graphics.Bitmap.CompressFormat.JPEG, 78, output))
-                        output.flush()
-                        output.fd.sync()
+                        ?: error("Не удалось проверить изображение")
+                    try {
+                        // Flush staged originals before switching the live photo directory.
+                        java.io.FileOutputStream(File(stageDir, "$id.jpg")).use { output ->
+                            output.write(bytes)
+                            output.flush()
+                            output.fd.sync()
+                        }
+
+                        // Backups contain originals; regenerate compact thumbnails from
+                        // the already-decoded, memory-bounded bitmap.
+                        val scale = minOf(1f, 260f / maxOf(bitmap.width, bitmap.height))
+                        val thumbnail = if (scale < 1f) android.graphics.Bitmap.createScaledBitmap(
+                            bitmap,
+                            maxOf(1, (bitmap.width * scale).toInt()),
+                            maxOf(1, (bitmap.height * scale).toInt()),
+                            true
+                        ) else bitmap
+                        try {
+                            java.io.FileOutputStream(File(stageDir, "${id}_t.jpg")).use { output ->
+                                check(thumbnail.compress(android.graphics.Bitmap.CompressFormat.JPEG, 78, output))
+                                output.flush()
+                                output.fd.sync()
+                            }
+                        } finally {
+                            if (thumbnail !== bitmap) thumbnail.recycle()
+                        }
+                    } finally {
+                        bitmap.recycle()
                     }
-                    if (thumbnail !== bitmap) bitmap.recycle()
-                    thumbnail.recycle()
                 }
                 if (photoDir.exists()) {
                     require(photoDir.renameTo(backupDir)) { "Не удалось сохранить прежние фотографии" }
