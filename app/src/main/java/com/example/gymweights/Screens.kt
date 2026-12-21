@@ -344,11 +344,32 @@ fun Machine(s: Store, m: JSONObject, back: () -> Unit) {
 
 @Composable
 fun History(s: Store) {
-    Title("Посещения")
+    Title("История тренировок")
     val visits = s.data.getJSONArray("visits").list().sortedByDescending { it.optLong("s") }
+    val machines = s.data.getJSONArray("machines").list()
+    val now = System.currentTimeMillis()
     val done = visits.filter { it.optLong("e") > it.optLong("s") }
-    Text("За 7 дней: ${visits.count { it.optLong("s") > System.currentTimeMillis() - 604_800_000 }} · Всего: ${visits.size} · Средняя: " +
+    Text("За 7 дней: \${visits.count { it.optLong("s") > now - 604_800_000 }} · Всего: \${visits.size} · Средняя длительность: " +
         if (done.isEmpty()) "—" else dur(done.sumOf { it.optLong("e") - it.optLong("s") } / done.size))
+
+    fun setsFor(visit: JSONObject): List<Pair<JSONObject, JSONObject>> {
+        val start = visit.optLong("s")
+        val end = visit.optLong("e")
+        val visitId = visit.optString("id")
+        val sameDayCount = visits.count { day(it.optLong("s")) == day(start) }
+        return machines.flatMap { machine ->
+            machine.getJSONArray("e").list().filter { entry ->
+                if (entry.optString("k") == "r") return@filter false
+                if (entry.has("v")) entry.optString("v") == visitId
+                else if (entry.optInt("tm") == 1 && end > start) entry.optLong("d") in start..end
+                else sameDayCount == 1 && day(entry.optLong("d")) == day(start)
+            }.map { machine to it }
+        }.sortedBy { it.second.optLong("d") }
+    }
+    fun volume(sets: List<Pair<JSONObject, JSONObject>>) = sets.sumOf {
+        it.second.optDouble("w") * maxOf(0, it.second.optInt("r"))
+    }
+
     var shift by remember { mutableIntStateOf(0) }
     val month = Calendar.getInstance().apply { set(Calendar.DAY_OF_MONTH, 1); add(Calendar.MONTH, shift) }
     val prefix = date(month.timeInMillis, "yyyy-MM")
@@ -372,7 +393,8 @@ fun History(s: Store) {
             }
         }
     }
-    var time by remember { mutableLongStateOf(System.currentTimeMillis()) }
+
+    var time by remember { mutableLongStateOf(now) }
     var from by remember { mutableStateOf<Int?>(null) }
     var to by remember { mutableStateOf<Int?>(null) }
     Block {
@@ -388,21 +410,61 @@ fun History(s: Store) {
             from = null; to = null; s.save()
         }, enabled = from != null) { Text("Добавить") }
     }
-    val machines = s.data.getJSONArray("machines").list()
-    visits.forEach { v ->
-        val start = v.optLong("s")
+
+    visits.forEachIndexed { index, visit ->
+        val start = visit.optLong("s")
+        val sets = setsFor(visit)
+        val totalVolume = volume(sets)
+        val previous = visits.getOrNull(index + 1)
+        val previousSets = previous?.let(::setsFor)
+        val previousVolume = previousSets?.let(::volume)
         Block {
             Text(date(start, "d MMMM yyyy"), fontWeight = FontWeight.Bold)
             Text(date(start, "HH:mm") + when {
-                v.isNull("e") -> " · идёт"
-                v.optLong("e") > start -> " – ${date(v.optLong("e"), "HH:mm")} · ${dur(v.optLong("e") - start)}"
+                visit.isNull("e") -> " · идёт"
+                visit.optLong("e") > start -> " – \${date(visit.optLong("e"), "HH:mm")} · \${dur(visit.optLong("e") - start)}"
                 else -> ""
-            })
-            machines.forEach { m ->
-                m.getJSONArray("e").list().filter { day(it.optLong("d")) == day(start) }.maxByOrNull { it.optLong("d") }
-                    ?.let { Text("${m.optString("n")} ${fmt(it.optDouble("w"))} кг", fontSize = 13.sp) }
+            }, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text("\${sets.size}", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    Text("подходов", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Column(Modifier.weight(1f)) {
+                    Text("\${fmt(totalVolume)} кг", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    Text("объём", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Column(Modifier.weight(1f)) {
+                    Text("\${sets.map { it.first.optString("n") }.distinct().size}", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    Text("упражнений", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
-            Confirm("Удалить") { s.data.put("visits", JSONArray(visits.filter { it !== v })); s.save() }
+            if (previousSets != null && sets.isNotEmpty() && previousSets.isNotEmpty()) {
+                val delta = totalVolume - (previousVolume ?: 0.0)
+                val percent = if ((previousVolume ?: 0.0) > 0) delta / (previousVolume ?: 1.0) * 100 else null
+                Text("К предыдущей тренировке: \${if (delta > 0) "+" else ""}\${fmt(delta)} кг" +
+                    (percent?.let { " (\${if (it > 0) "+" else ""}\${fmt(it)}%)" } ?: ""),
+                    color = if (delta >= 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                    fontSize = 12.sp)
+            }
+            if (sets.isEmpty()) {
+                Text("Подходы для этого посещения не найдены", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+            } else {
+                sets.groupBy { it.first.optString("n", "Упражнение") }.forEach { (name, exerciseSets) ->
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(name, fontWeight = FontWeight.SemiBold)
+                        exerciseSets.forEachIndexed { setIndex, pair ->
+                            val entry = pair.second
+                            Text("\${setIndex + 1}. \${fmt(entry.optDouble("w"))} кг × \${entry.optInt("r")} повт.",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                        }
+                    }
+                }
+            }
+            Confirm("Удалить посещение") {
+                s.data.put("visits", JSONArray(visits.filter { it !== visit }))
+                s.save()
+            }
         }
     }
 }
