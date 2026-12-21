@@ -35,6 +35,22 @@ val DEF = mapOf(
 val KEYS = listOf("ac","on","bg","card","tx","mu","ln","up","dn","rc")
 private val NAMES = listOf("Акцент","Текст на акценте","Фон","Карточки","Текст","Второстепенный текст","Линии","Рост веса","Снижение веса","Рекорд")
 private val TYPES = listOf("bar" to "Штанга", "db" to "Гантели", "cb" to "Блок", "lg" to "Ноги", "bw" to "Свой вес")
+private val MUSCLE_GROUPS = listOf("chest" to "Грудь", "back" to "Спина", "shoulders" to "Плечи", "arms" to "Руки", "legs" to "Ноги", "core" to "Корпус", "other" to "Другое")
+
+private fun inferMuscleGroup(machine: JSONObject): String {
+    val name = machine.optString("n").lowercase().replace("ё", "е")
+    return when {
+        machine.optString("t") == "lg" -> "legs"
+        listOf("жим лежа", "жим гантелей", "кроссовер", "сведение рук", "отжиман").any { it in name } -> "chest"
+        listOf("верхний блок", "горизонтальная тяга", "тяга в наклоне", "подтяг", "греб", "широч", "становая тяга").any { it in name } -> "back"
+        listOf("жим стоя", "армейский жим", "разведение гантелей", "махи в стороны", "плеч").any { it in name } -> "shoulders"
+        listOf("бицепс", "сгибание рук", "трицепс", "предплеч").any { it in name } -> "arms"
+        listOf("скруч", "планка", "пресс", "корпус").any { it in name } -> "core"
+        else -> "other"
+    }
+}
+
+private fun muscleLabel(key: String) = MUSCLE_GROUPS.firstOrNull { it.first == key }?.second ?: "Другое"
 private val PRESETS = "Жим лёжа:bar,Жим стоя:bar,Приседания:bar,Становая тяга:bar,Тяга в наклоне:bar,Бицепс гантели:db,Жим гантелей:db,Разведение гантелей:db,Верхний блок:cb,Горизонтальная тяга:cb,Кроссовер:cb,Трицепс на блоке:cb,Жим ногами:lg,Разгибание ног:lg,Сгибание ног:lg,Подъём на икры:lg,Подтягивания:bw,Брусья:bw".split(",").map { it.split(":") }
 
 fun color(s: Store, theme: String, key: String): Color {
@@ -259,6 +275,15 @@ fun Machine(s: Store, m: JSONObject, back: () -> Unit) {
     val sessionSets = if (activeVisitId != null) work.filter { it.optString("v") == activeVisitId } else emptyList()
     TextButton(back) { Text("← Назад") }
     Title(m.optString("n"))
+    Block {
+        Text("ГРУППА МЫШЦ", fontSize = 10.sp, fontWeight = FontWeight.Bold,
+            letterSpacing = .8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Choice(MUSCLE_GROUPS, m.optString("mg").takeIf { it.isNotBlank() } ?: inferMuscleGroup(m)) { group ->
+            m.put("mg", group); s.save()
+        }
+        Text("Используется в аналитике нагрузки. Можно изменить вручную.",
+            fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
     fun setPhoto(id: String?) {
         if (!m.isNull("ph")) s.delPhoto(m.getString("ph"))
         m.put("ph", id ?: JSONObject.NULL); s.save()
@@ -370,29 +395,24 @@ fun History(s: Store) {
         it.second.optDouble("w") * maxOf(0, it.second.optInt("r"))
     }
 
+    val currentWeek = Calendar.getInstance().apply {
+        timeInMillis = now
+        set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+        add(Calendar.DAY_OF_YEAR, -((get(Calendar.DAY_OF_WEEK) + 5) % 7))
+    }
     val weekStarts = (7 downTo 0).map { offset ->
-        Calendar.getInstance().apply {
-            set(Calendar.DAY_OF_WEEK, Calendar.MONDAY)
-            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-            add(Calendar.DAY_OF_YEAR, -((get(Calendar.DAY_OF_WEEK) + 5) % 7))
-            add(Calendar.WEEK_OF_YEAR, -offset)
-        }.timeInMillis
+        (currentWeek.clone() as Calendar).apply { add(Calendar.WEEK_OF_YEAR, -offset) }.timeInMillis
     }
     val weeklyVolume = weekStarts.map { start ->
-        val end = start + 7L * 24 * 60 * 60 * 1000
-        visits.filter { it.optLong("s") in start until end }.sumOf { volume(setsFor(it)) }
+        val end = Calendar.getInstance().apply { timeInMillis = start; add(Calendar.WEEK_OF_YEAR, 1) }.timeInMillis
+        visits.filter { it.optLong("s") >= start && it.optLong("s") < end }.sumOf { volume(setsFor(it)) }
     }
     val monthVisits = visits.filter { it.optLong("s") >= now - 30L * 24 * 60 * 60 * 1000 }
     val monthSets = monthVisits.flatMap(::setsFor)
     fun muscle(machine: JSONObject): String {
-        val n = machine.optString("n").lowercase()
-        return when {
-            machine.optString("t") == "lg" || listOf("присед", "станов", "ног", "икр").any { it in n } -> "Ноги"
-            listOf("бицепс", "трицепс", "предплеч").any { it in n } -> "Руки"
-            listOf("тяга", "подтяг", "греб", "широч").any { it in n } -> "Спина"
-            listOf("жим стоя", "развед", "плеч").any { it in n } -> "Плечи"
-            else -> "Грудь"
-        }
+        val saved = machine.optString("mg")
+        val key = saved.takeIf { value -> MUSCLE_GROUPS.any { it.first == value } } ?: inferMuscleGroup(machine)
+        return muscleLabel(key)
     }
     val muscleVolume = monthSets.groupBy { muscle(it.first) }
         .mapValues { (_, entries) -> volume(entries) }
@@ -433,7 +453,7 @@ fun History(s: Store) {
                 }
             }
         }
-        Text("Группы мышц определяются приблизительно по названию упражнения и типу тренажёра.",
+        Text("Группа задаётся в карточке упражнения. Для старых записей используется осторожное предположение по названию и типу; нераспознанные упражнения попадают в «Другое».",
             fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 
