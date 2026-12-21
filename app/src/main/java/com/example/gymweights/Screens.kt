@@ -247,6 +247,16 @@ fun Machine(s: Store, m: JSONObject, back: () -> Unit) {
     var w by remember { mutableStateOf(work.lastOrNull()?.optDouble("w")?.let(::fmt) ?: "") }
     var r by remember { mutableStateOf(work.lastOrNull()?.optString("r") ?: "") }
     var time by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var rest by remember { mutableIntStateOf(0) }
+    LaunchedEffect(rest) {
+        if (rest > 0) {
+            kotlinx.coroutines.delay(1000)
+            rest -= 1
+        }
+    }
+    val activeVisit = s.data.getJSONArray("visits").list().lastOrNull { it.isNull("e") }
+    val activeVisitId = activeVisit?.optString("id")
+    val sessionSets = if (activeVisitId != null) work.filter { it.optString("v") == activeVisitId } else emptyList()
     TextButton(back) { Text("← Назад") }
     Title(m.optString("n"))
     fun setPhoto(id: String?) {
@@ -263,6 +273,11 @@ fun Machine(s: Store, m: JSONObject, back: () -> Unit) {
         Text("Рабочий: ${work.lastOrNull()?.let { fmt(it.optDouble("w")) } ?: "—"} · Рекорд: ${record?.let(::fmt) ?: "—"} · 1ПМ: ${work.maxOfOrNull { value(it, "e") }?.let(::fmt) ?: "—"}")
     }
     Block {
+        Text(if (activeVisitId != null) "ТЕКУЩАЯ ТРЕНИРОВКА · ПОДХОД ${sessionSets.size + 1}" else "ЗАПИСЬ УПРАЖНЕНИЯ",
+            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = .8.sp)
+        if (activeVisitId != null) {
+            Text("${sessionSets.size} подходов уже записано", color = MaterialTheme.colorScheme.primary, fontSize = 13.sp)
+        }
         Choice(listOf("w" to "Рабочий вес", "r" to "Рекордный вес"), kind) { kind = it }
         Number(w, "Вес, кг") { w = it }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -278,8 +293,36 @@ fun Machine(s: Store, m: JSONObject, back: () -> Unit) {
             if (today) o.put("tm", 1)
             if (kind == "r") o.put("k", "r")
             r.toIntOrNull()?.takeIf { it > 0 }?.let { o.put("r", it) }
+            if (kind != "r" && activeVisitId != null) {
+                o.put("v", activeVisitId)
+                o.put("set", sessionSets.size + 1)
+            }
             m.getJSONArray("e").put(o); s.save()
-        }, enabled = kg != null && kg >= 0) { Text("Сохранить") }
+            if (kind != "r" && activeVisitId != null) rest = 90
+        }, enabled = kg != null && kg >= 0) { Text(if (kind == "r") "Сохранить рекорд" else "Сохранить подход") }
+        if (rest > 0) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("ОТДЫХ МЕЖДУ ПОДХОДАМИ", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold)
+                    Text("%d:%02d".format(rest / 60, rest % 60), fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
+                }
+                OutlinedButton({ rest = 0 }) { Text("Сбросить") }
+            }
+        } else {
+            Text("Таймер отдыха", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(60, 90, 120).forEach { seconds ->
+                    OutlinedButton({ rest = seconds }) { Text("${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}") }
+                }
+            }
+        }
+        if (sessionSets.isNotEmpty()) {
+            Text("Подходы этой тренировки", fontWeight = FontWeight.Bold)
+            sessionSets.forEachIndexed { index, set ->
+                Text("${index + 1}. ${fmt(set.optDouble("w"))} кг × ${set.optInt("r")} повт.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+            }
+        }
     }
     var best = -1.0
     val grown = work.filterIndexed { i, e -> val v = value(e, "e"); val up = i > 0 && v > best + 1e-9; best = maxOf(best, v); up }
