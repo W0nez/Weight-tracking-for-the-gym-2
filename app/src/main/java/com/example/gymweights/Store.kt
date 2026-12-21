@@ -170,7 +170,11 @@ class Store(private val c: Context) {
         val photosIncluded = if (p.has("photosIncluded")) {
             require(p.opt("photosIncluded") is Boolean) { "Некорректный флаг фотографий" }
             p.getBoolean("photosIncluded")
-        } else true
+        } else {
+            // Wrapped legacy v2 backups contain a top-level photos object.
+            // A plain data JSON has photos as an array of metadata and no image payload.
+            p.has("data")
+        }
         val incomingPhotos = if (photosIncluded) {
             require(p.has("photos") && p.optJSONObject("photos") != null) {
                 "В резервной копии отсутствует список фотографий"
