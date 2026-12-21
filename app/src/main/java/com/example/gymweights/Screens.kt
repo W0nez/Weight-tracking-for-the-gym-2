@@ -623,6 +623,14 @@ fun History(s: Store) {
         (selectedDay == null || day(visit.optLong("s")) == selectedDay) &&
             (exerciseFilter == "all" || setsFor(visit).any { matchesExercise(it) })
     }
+    val monthMaxVolume = dailyStats.filterKeys { it.startsWith(prefix) }
+        .values.maxOfOrNull { it.second }?.coerceAtLeast(1.0) ?: 1.0
+    val selectedDayVisits = selectedDay?.let { key ->
+        visits.filter { day(it.optLong("s")) == key }
+    }.orEmpty()
+    val selectedDaySets = selectedDayVisits.flatMap(::setsFor)
+    val selectedDayDuration = selectedDayVisits.filter { it.optLong("e") > it.optLong("s") }
+        .sumOf { it.optLong("e") - it.optLong("s") }
     Block {
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton({ shift-- }) { Text("‹") }
@@ -643,7 +651,10 @@ fun History(s: Store) {
                             .background(
                                 when {
                                     selected -> MaterialTheme.colorScheme.tertiary
-                                    stats != null -> MaterialTheme.colorScheme.primary.copy(alpha = .16f)
+                                    stats != null -> MaterialTheme.colorScheme.primary.copy(
+                                        alpha = (0.12 + 0.38 * (stats.second / monthMaxVolume)).toFloat()
+                                            .coerceIn(0.12f, 0.5f)
+                                    )
                                     else -> Color.Transparent
                                 }, RoundedCornerShape(9.dp)
                             )
@@ -672,6 +683,34 @@ fun History(s: Store) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text("Число — тренировки · кг — рабочий объём",
                 fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (selectedDay != null) {
+            Divider(color = MaterialTheme.colorScheme.outlineVariant)
+            Text(date(selectedDayVisits.firstOrNull()?.optLong("s") ?: now, "d MMMM yyyy"),
+                fontWeight = FontWeight.SemiBold)
+            if (selectedDayVisits.isEmpty()) {
+                Text("В этот день тренировок нет.",
+                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text("${selectedDayVisits.size}", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Text("тренировок", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text("${selectedDaySets.size}", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Text("рабочих подходов", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text("${fmt(volume(selectedDaySets))} кг", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Text("общий объём", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                if (selectedDayDuration > 0) {
+                    Text("Суммарная длительность завершённых посещений: ${dur(selectedDayDuration)}",
+                        fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
         }
     }
 
