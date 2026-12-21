@@ -508,6 +508,8 @@ fun History(s: Store) {
     val month = Calendar.getInstance().apply { set(Calendar.DAY_OF_MONTH, 1); add(Calendar.MONTH, shift) }
     val prefix = date(month.timeInMillis, "yyyy-MM")
     val marked = visits.map { day(it.optLong("s")) }.toSet()
+    var selectedDay by remember { mutableStateOf<String?>(null) }
+    val visibleVisits = selectedDay?.let { selected -> visits.filter { day(it.optLong("s")) == selected } } ?: visits
     Block {
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton({ shift-- }) { Text("‹") }
@@ -519,9 +521,25 @@ fun History(s: Store) {
         cells.chunked(7).forEach { week ->
             Row {
                 (week + List(7 - week.size) { "" }).forEach { d ->
-                    val on = d.toIntOrNull()?.let { "$prefix-%02d".format(it) in marked } == true
-                    Box(Modifier.weight(1f).height(34.dp).background(if (on) MaterialTheme.colorScheme.primary else Color.Transparent, CircleShape), Alignment.Center) {
-                        Text(d, color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
+                    val dateKey = d.toIntOrNull()?.let { "$prefix-%02d".format(it) }
+                    val on = dateKey != null && dateKey in marked
+                    val selected = dateKey != null && dateKey == selectedDay
+                    Box(
+                        Modifier.weight(1f).height(34.dp)
+                            .background(
+                                when {
+                                    selected -> MaterialTheme.colorScheme.tertiary
+                                    on -> MaterialTheme.colorScheme.primary.copy(alpha = .22f)
+                                    else -> Color.Transparent
+                                }, CircleShape
+                            )
+                            .clickable { if (dateKey != null) selectedDay = if (selectedDay == dateKey) null else dateKey },
+                        Alignment.Center
+                    ) {
+                        Text(d, color = when {
+                            selected -> MaterialTheme.colorScheme.onTertiary
+                            else -> MaterialTheme.colorScheme.onSurface
+                        })
                     }
                 }
             }
@@ -545,7 +563,17 @@ fun History(s: Store) {
         }, enabled = from != null) { Text("Добавить") }
     }
 
-    visits.forEachIndexed { index, visit ->
+    if (selectedDay != null) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Тренировки за $selectedDay", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+            TextButton({ selectedDay = null }) { Text("Показать все") }
+        }
+        if (visibleVisits.isEmpty()) {
+            Text("В этот день тренировок нет.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+    visibleVisits.forEach { visit ->
+        val index = visits.indexOf(visit)
         val start = visit.optLong("s")
         val sets = setsFor(visit)
         val totalVolume = volume(sets)
