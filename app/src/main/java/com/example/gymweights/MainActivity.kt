@@ -68,6 +68,32 @@ fun App(s: Store) {
     )) {
         var tab by remember { mutableIntStateOf(0) }
         var open by remember { mutableStateOf<String?>(null) }
+        var showSetup by remember { mutableStateOf(!settings.optBoolean("setupComplete", false)) }
+        var setupMode by remember { mutableStateOf(settings.optString("appMode", "full")) }
+        var setupGender by remember { mutableStateOf(settings.optString("gender", "male")) }
+        if (showSetup) {
+            AlertDialog(
+                onDismissRequest = { },
+                title = { Text("Настроим приложение") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("Как вы планируете его использовать?")
+                        Choice(listOf("simple" to "Только вес и замеры", "full" to "Полный дневник тренировок"), setupMode) { setupMode = it }
+                        Text("Какого человека показывать на главном экране?")
+                        Choice(listOf("male" to "Мужчина", "female" to "Девушка"), setupGender) { setupGender = it }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        settings.put("appMode", setupMode)
+                        settings.put("gender", setupGender)
+                        settings.put("setupComplete", true)
+                        s.save()
+                        showSetup = false
+                    }) { Text("Продолжить") }
+                }
+            )
+        }
         val machine = s.data.getJSONArray("machines").list().find { it.optString("id") == open }
         BackHandler(open != null) { open = null }
         Surface(color = MaterialTheme.colorScheme.background) {
@@ -77,7 +103,7 @@ fun App(s: Store) {
                     if (s.broken) Text("Файл данных повреждён и не перезаписывается. Импортируйте копию в настройках.", color = MaterialTheme.colorScheme.error)
                     when {
                         machine != null -> Machine(s, machine) { open = null }
-                        tab == 0 -> Home(s) { tab = 5 }
+                        tab == 0 -> Home(s, settings.optString("gender", "male"), settings.optString("appMode", "full")) { tab = 5 }
                         tab == 1 -> Train(s) { open = it }
                         tab == 2 -> History(s)
                         tab == 3 -> Stats(s)
