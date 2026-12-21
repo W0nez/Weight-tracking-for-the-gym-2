@@ -35,7 +35,7 @@ private fun group(m: JSONObject): String {
 }
 
 @Composable
-fun Home(s: Store, onSettings: () -> Unit = {}) {
+fun Home(s: Store, gender: String = "male", appMode: String = "full", onSettings: () -> Unit = {}) {
     val now = System.currentTimeMillis()
     val visits = s.data.getJSONArray("visits").list()
     val active = visits.find { it.isNull("e") }
@@ -54,7 +54,7 @@ fun Home(s: Store, onSettings: () -> Unit = {}) {
                 fontSize = 27.sp, lineHeight = 31.sp, fontWeight = FontWeight.ExtraBold)
         }
         Box(Modifier.size(42.dp).background(Color(0xFF2C9BCB), CircleShape).clickable { onSettings() }, Alignment.Center) {
-            Text("P", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            Text("⚙", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 21.sp)
         }
     }
 
@@ -107,8 +107,8 @@ fun Home(s: Store, onSettings: () -> Unit = {}) {
             }
             Canvas(Modifier.fillMaxWidth().height(220.dp)) {
                 val u = size.height / 100f
-                body(size.width * .31f, u, false, tired)
-                body(size.width * .67f, u, true, tired)
+                body(size.width * .31f, u, false, tired, gender)
+                body(size.width * .67f, u, true, tired, gender)
                 val x = size.width - 9 * density
                 drawLine(Brush.verticalGradient(listOf(Color(0xFFFF5B55), ORANGE, TEAL)), Offset(x, 5 * u), Offset(x, 95 * u), 5 * density, StrokeCap.Round)
                 val y = 95 * u - (load / 21).toFloat() * 90 * u
@@ -163,7 +163,7 @@ private fun LegendDot(color: Color, label: String) {
     }
 }
 
-private fun DrawScope.body(x: Float, u: Float, back: Boolean, tired: Set<String>) {
+private fun DrawScope.body(x: Float, u: Float, back: Boolean, tired: Set<String>, gender: String) {
     fun c(g: String) = if (g in tired) ORANGE else TEAL
     fun pair(color: Color, vararg p: Float) {
         for (k in listOf(-1f, 1f)) {
@@ -175,7 +175,9 @@ private fun DrawScope.body(x: Float, u: Float, back: Boolean, tired: Set<String>
             path.close(); drawPath(path, color)
         }
     }
-    drawOval(Color(0xFF8C929A), Offset(x - 4 * u, 1 * u), Size(8 * u, 11 * u))
+    drawOval(Color(0xFF8C929A), Offset(x - 4.2f * u, 1 * u), Size(8.4f * u, 11 * u))
+    drawLine(Color(0xFF8C929A), Offset(x - 2.5f * u, 12 * u), Offset(x - 2.5f * u, 15 * u), 1.2f * u)
+    drawLine(Color(0xFF8C929A), Offset(x + 2.5f * u, 12 * u), Offset(x + 2.5f * u, 15 * u), 1.2f * u)
     pair(c("shoulders"), 9f,15f, 15f,16f, 17f,24f, 12f,23f)
     if (back) {
         pair(c("back"), .5f,13f, 8.5f,16f, .5f,30f)
@@ -183,12 +185,18 @@ private fun DrawScope.body(x: Float, u: Float, back: Boolean, tired: Set<String>
         pair(c("legs"), .5f,48f, 10f,46f, 11f,56f, 1f,56f)
     } else {
         pair(c("chest"), .5f,17f, 9f,16f, 11.5f,24f, 6f,29f, .5f,27f)
+        if (gender == "female") pair(c("chest"), 1f,19f, 5f,19f, 5.5f,24f, 1f,25f)
         for (y in listOf(30f, 35f, 40f)) pair(Color(0xFF59616B), .5f,y, 6f,y, 5.5f,y + 4, .5f,y + 4)
         pair(Color(0xFF59616B), 7f,31f, 10f,27f, 8f,46f, 6.5f,44f)
     }
     pair(c("arms"), 13f,25f, 17f,25f, 19f,37f, 15f,38f)
     pair(c("arms"), 15.5f,39f, 19.5f,38f, 22f,52f, 19.5f,53f)
     pair(c("legs"), 1f,if (back) 57f else 47f, 10.5f,if (back) 57f else 47f, 8f,73f, 3f,73f)
+    if (!back) {
+        drawLine(Color(0xFF59616B), Offset(x, 29 * u), Offset(x, 46 * u), 1.2f * u)
+        drawLine(Color(0xFF59616B), Offset(x - 5 * u, 34 * u), Offset(x + 5 * u, 34 * u), .8f * u)
+        drawLine(Color(0xFF59616B), Offset(x - 5 * u, 40 * u), Offset(x + 5 * u, 40 * u), .8f * u)
+    }
     pair(c("legs"), 3f,76f, 8.5f,76f, 9f,83f, 6f,96f, 4f,96f)
 }
 
