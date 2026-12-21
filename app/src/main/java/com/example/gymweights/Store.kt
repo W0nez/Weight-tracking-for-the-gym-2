@@ -80,10 +80,22 @@ class Store(private val c: Context) {
         val dir = File(c.filesDir, "photos")
         val count = dir.listFiles()?.count { it.isFile && it.name.endsWith(".jpg") && !it.name.endsWith("_t.jpg") } ?: 0
         val missing = ids.count { !photo(it).isFile }
-        return Diagnostics(file.isFile, count, ids.size, missing, broken)
+        val invalid = ids.count { id ->
+            val f = photo(id)
+            if (!f.isFile) false else {
+                val options = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                android.graphics.BitmapFactory.decodeFile(f.path, options)
+                options.outWidth <= 0 || options.outHeight <= 0
+            }
+        }
+        return Diagnostics(file.isFile || File(file.path + ".bak").isFile, count, ids.size, missing + invalid, broken)
     }
 
-    fun photo(id: String) = File(c.filesDir, "photos/$id.jpg")
+    fun photo(id: String): File {
+        // IDs may come from imported JSON; never let a malformed ID escape the photos directory.
+        val safeId = id.takeIf { it.matches(Regex("[A-Za-z0-9_-]+")) } ?: "_invalid_photo_id_"
+        return File(File(c.filesDir, "photos"), "$safeId.jpg")
+    }
     fun delPhoto(id: String) { photo(id).delete(); photo("${id}_t").delete() }
     fun wipe() {
         val previous = data
