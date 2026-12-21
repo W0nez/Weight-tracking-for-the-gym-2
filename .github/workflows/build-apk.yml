@@ -74,7 +74,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="v2.1-beta"
-          TITLE="2.1 beta"
+          TITLE="v2.1 beta"
           VERSION_CODE=$((100 + GITHUB_RUN_NUMBER))
           NOTES="Beta build. versionCode=$VERSION_CODE"
           if gh release view "$TAG" >/dev/null 2>&1; then
