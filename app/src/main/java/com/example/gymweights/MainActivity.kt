@@ -191,7 +191,9 @@ private class LegacyWebStorageMigration(
     }
 
     private fun script(): String {
-        val readIndexedDb = store.diagnostics().photoFiles == 0
+        // Read IndexedDB when referenced legacy photos are missing, even if some
+        // originals already exist in Capacitor's DATA directory.
+        val readIndexedDb = store.diagnostics().missingPhotos > 0
         return """
             (async function() {
               try {
