@@ -344,6 +344,65 @@ fun Machine(s: Store, m: JSONObject, back: () -> Unit) {
         Text("1ПМ — расчётная оценка по формуле Эпли, а не фактически проверенный максимум.",
             fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
+    if (recs.isNotEmpty()) {
+        val recordByWeight = recs.maxByOrNull { it.optDouble("w") }
+        val recordByEstimate = recs.maxByOrNull { value(it, "e") }
+        val chronologicalRecords = recs.sortedBy { it.optLong("d") }
+        Block {
+            Text("ЛИЧНЫЕ РЕКОРДЫ", fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                letterSpacing = .9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text(recordByWeight?.let { "${fmt(it.optDouble("w"))} кг" } ?: "—",
+                        fontSize = 22.sp, fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.tertiary)
+                    Text("максимальный вес", fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(recordByEstimate?.let { "${fmt(value(it, "e"))} кг" } ?: "—",
+                        fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("лучший расчётный 1ПМ", fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            Text("${recs.size} ${if (recs.size == 1) "запись" else "записей"} рекорда",
+                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            var previousWeight = 0.0
+            var previousEstimate = 0.0
+            chronologicalRecords.forEachIndexed { index, entry ->
+                val weight = entry.optDouble("w")
+                val estimate = value(entry, "e")
+                val weightDelta = if (index > 0) weight - previousWeight else null
+                val estimateDelta = if (index > 0) estimate - previousEstimate else null
+                Row(Modifier.fillMaxWidth().padding(vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("${fmt(weight)} кг" +
+                            (entry.optInt("r").takeIf { it > 0 }?.let { " × $it" } ?: ""),
+                            fontWeight = FontWeight.SemiBold)
+                        Text(date(entry.optLong("d"), if (entry.has("tm")) "d MMM yyyy, HH:mm" else "d MMMM yyyy"),
+                            fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(if (weightDelta == null) "Первый рекорд"
+                            else (if (weightDelta > 0.0001) "+" else "") + "${fmt(weightDelta)} кг",
+                            fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                            color = if ((weightDelta ?: 0.0) > 0.0001) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (estimateDelta != null && entry.has("r")) {
+                            Text("1ПМ ${if (estimateDelta > 0.0001) "+" else ""}${fmt(estimateDelta)} кг",
+                                fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+                previousWeight = weight
+                previousEstimate = estimate
+            }
+            Text("Изменение сравнивается с предыдущей записью рекорда. Расчётный 1ПМ — оценка, а не проверенный максимум.",
+                fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
     Block {
         Text(if (activeVisitId != null) "ТЕКУЩАЯ ТРЕНИРОВКА · ПОДХОД ${sessionSets.size + 1}" else "ЗАПИСЬ УПРАЖНЕНИЯ",
             color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = .8.sp)
