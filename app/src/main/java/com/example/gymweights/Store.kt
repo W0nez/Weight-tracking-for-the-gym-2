@@ -162,6 +162,28 @@ class Store(private val c: Context) {
         require(!d.has("body") || d.optJSONObject("body") != null)
         require(!d.has("settings") || d.optJSONObject("settings") != null)
 
+        // Validate collection entries before replacing live data. The UI expects
+        // object records and should never receive primitive/null array elements.
+        fun validateObjectArray(array: org.json.JSONArray?) {
+            if (array == null) return
+            for (index in 0 until array.length()) {
+                require(array.optJSONObject(index) != null) {
+                    "Некорректная запись в резервной копии"
+                }
+            }
+        }
+        validateObjectArray(d.optJSONArray("machines"))
+        validateObjectArray(d.optJSONArray("visits"))
+        validateObjectArray(d.optJSONArray("photos"))
+        d.optJSONObject("body")?.let { body ->
+            val keys = body.keys()
+            while (keys.hasNext()) {
+                val value = body.get(keys.next())
+                require(value is org.json.JSONArray) { "Некорректная история замеров" }
+                validateObjectArray(value as org.json.JSONArray)
+            }
+        }
+
         // Сначала полностью проверяем и декодируем фото, не меняя текущие файлы.
         // New backups explicitly record whether photos were included. Older v2 backups
         // have no flag, so their photos object retains the historical import behavior.
