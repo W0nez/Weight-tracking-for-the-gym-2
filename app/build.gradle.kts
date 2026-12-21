@@ -9,7 +9,7 @@ android {
         applicationId = "com.example.gymweights"
         minSdk = 28; targetSdk = 35
         versionCode = 100 + run
-        versionName = "2.0.$run"
+        versionName = "2.1 beta"
         buildConfigField("String", "REPO", "\"$repository\"")
     }
     signingConfigs { create("release") {
