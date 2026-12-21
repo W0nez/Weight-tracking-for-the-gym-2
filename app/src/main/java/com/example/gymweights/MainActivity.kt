@@ -201,7 +201,7 @@ private class LegacyWebStorageMigration(
                   return;
                 }
                 const photos = {};
-                let photoOverflow = false;
+                let photoStatus = 'ok';
                 if ($readIndexedDb && window.indexedDB) {
                   let db = null;
                   try {
@@ -234,7 +234,7 @@ private class LegacyWebStorageMigration(
                             typeof value !== 'string' || !value.startsWith('data:image/')) continue;
                         total += value.length;
                         if (total > 24 * 1024 * 1024 || Object.keys(photos).length >= 500) {
-                          photoOverflow = true;
+                          photoStatus = 'overflow';
                           for (const id of Object.keys(photos)) delete photos[id];
                           break;
                         }
@@ -243,12 +243,12 @@ private class LegacyWebStorageMigration(
                     }
                   } catch (photoError) {
                     // Data can still be migrated even if the old photo database is unavailable.
-                    photoOverflow = true;
+                    photoStatus = 'unavailable';
                   } finally {
                     if (db) db.close();
                   }
                 }
-                NativeBridge.deliver(JSON.stringify({found:true, data:raw, photos:photos, photoOverflow:photoOverflow}));
+                NativeBridge.deliver(JSON.stringify({found:true, data:raw, photos:photos, photoStatus:photoStatus}));
               } catch (error) {
                 NativeBridge.deliver(JSON.stringify({found:false, error:String(error)}));
               }
@@ -284,7 +284,8 @@ private class LegacyWebStorageMigration(
             val diagnostics = store.diagnostics()
             val message = when {
                 !result.startsWith("Импортировано") -> "Не удалось перенести старые данные. Исходные данные не удалены."
-                payload.optBoolean("photoOverflow") -> "Данные перенесены. Фотографии из старого хранилища не скопированы из-за ограничения размера; исходное хранилище сохранено."
+                payload.optString("photoStatus") == "overflow" -> "Данные перенесены. Фотографии из старого хранилища превышают допустимый размер и не скопированы; исходное хранилище сохранено."
+                payload.optString("photoStatus") == "unavailable" -> "Данные перенесены, но старую базу фотографий прочитать не удалось; исходное хранилище сохранено."
                 diagnostics.missingPhotos > 0 -> "Данные перенесены, но обнаружены отсутствующие фотографии. Старое хранилище не удалено."
                 else -> "Старые данные успешно перенесены."
             }
