@@ -43,7 +43,13 @@ jobs:
         run: gradle :app:assembleRelease
       - name: Verify and rename APK
         run: |
-          APK="app/build/outputs/apk/release/app-release.apk"
+          APK="$(find app/build/outputs/apk -type f -name '*.apk' -print -quit)"
+          if [ -z "$APK" ]; then
+            echo "No APK was produced under app/build/outputs/apk"
+            find app/build/outputs -maxdepth 5 -type f -print || true
+            exit 1
+          fi
+          echo "Found APK: $APK"
           if [ -n "${KEYSTORE_FILE:-}" ]; then
             "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK"
           else
