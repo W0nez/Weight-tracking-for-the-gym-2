@@ -1,0 +1,440 @@
+package com.example.gymweights
+
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
+import android.content.Intent
+import android.graphics.BitmapFactory
+import android.net.Uri
+import androidx.activity.compose.*
+import androidx.activity.result.contract.ActivityResultContracts.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.*
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.*
+import androidx.compose.ui.window.Dialog
+import androidx.core.content.FileProvider
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.util.*
+import kotlin.concurrent.thread
+
+val DEF = mapOf(
+    "light" to listOf("#ff5a1f","#ffffff","#f4f5f7","#ffffff","#14171c","#6b7280","#e5e7eb","#16a34a","#ef4444","#d99a00"),
+    "dark" to listOf("#ccff33","#000000","#000000","#1c1d20","#f2f3f5","#9aa1ac","#2b3038","#4ade80","#f87171","#facc15"))
+val KEYS = listOf("ac","on","bg","card","tx","mu","ln","up","dn","rc")
+private val NAMES = listOf("Акцент","Текст на акценте","Фон","Карточки","Текст","Второстепенный текст","Линии","Рост веса","Снижение веса","Рекорд")
+private val TYPES = listOf("bar" to "Штанга", "db" to "Гантели", "cb" to "Блок", "lg" to "Ноги", "bw" to "Свой вес")
+private val PRESETS = "Жим лёжа:bar,Жим стоя:bar,Приседания:bar,Становая тяга:bar,Тяга в наклоне:bar,Бицепс гантели:db,Жим гантелей:db,Разведение гантелей:db,Верхний блок:cb,Горизонтальная тяга:cb,Кроссовер:cb,Трицепс на блоке:cb,Жим ногами:lg,Разгибание ног:lg,Сгибание ног:lg,Подъём на икры:lg,Подтягивания:bw,Брусья:bw".split(",").map { it.split(":") }
+
+fun color(s: Store, theme: String, key: String): Color {
+    val d = DEF.getValue(theme)[KEYS.indexOf(key)]
+    val v = s.data.getJSONObject("settings").optJSONObject(theme)?.optString(key).orEmpty()
+    return Color(android.graphics.Color.parseColor(if (v.matches(Regex("#[0-9a-fA-F]{6}"))) v else d))
+}
+private fun fmt(n: Double) = (Math.round(n * 100) / 100.0).toString().removeSuffix(".0").replace('.', ',')
+private fun num(t: String) = t.replace(',', '.').toDoubleOrNull()
+private fun day(t: Long) = date(t, "yyyy-MM-dd")
+private fun dur(ms: Long) = (ms / 60000).let { if (it >= 60) "${it / 60} ч ${it % 60} мин" else "$it мин" }
+private fun value(e: JSONObject, m: String): Double {
+    val w = e.optDouble("w"); val r = maxOf(e.optInt("r", 1), 1)
+    return when (m) { "e" -> if (r > 1) w * (1 + r / 30.0) else w; "v" -> w * r; else -> w }
+}
+
+@Composable
+fun Choice(options: List<Pair<String, String>>, current: String, set: (String) -> Unit) =
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        options.forEach { (k, n) -> FilterChip(k == current, { set(k) }, { Text(n) }) }
+    }
+
+@Composable
+fun DateButton(t: Long, set: (Long) -> Unit) {
+    val c = LocalContext.current
+    OutlinedButton({
+        val d = Calendar.getInstance().apply { timeInMillis = t }
+        DatePickerDialog(c, { _, y, m, n -> set(d.apply { set(y, m, n) }.timeInMillis) },
+            d.get(Calendar.YEAR), d.get(Calendar.MONTH), d.get(Calendar.DAY_OF_MONTH)).show()
+    }) { Text(date(t, "d MMMM yyyy")) }
+}
+
+@Composable
+fun TimeButton(label: String, t: Int?, set: (Int) -> Unit) {
+    val c = LocalContext.current
+    OutlinedButton({ TimePickerDialog(c, { _, h, m -> set(h * 60 + m) }, (t ?: 1080) / 60, (t ?: 0) % 60, true).show() }) {
+        Text(if (t == null) label else "$label %02d:%02d".format(t / 60, t % 60))
+    }
+}
+
+@Composable
+fun Confirm(label: String, action: () -> Unit) {
+    var armed by remember { mutableStateOf(false) }
+    TextButton({ if (armed) { armed = false; action() } else armed = true }) {
+        Text(if (armed) "Точно? Нажмите ещё раз" else label, color = MaterialTheme.colorScheme.error)
+    }
+}
+
+@Composable
+fun Photo(s: Store, id: String, modifier: Modifier, full: Boolean = false) {
+    val image = remember(id, full) {
+        val thumb = s.photo("${id}_t")
+        val f = if (!full && thumb.exists()) thumb else s.photo(id)
+        val o = BitmapFactory.Options().apply { inSampleSize = if (full || f == thumb) 1 else 4 }
+        BitmapFactory.decodeFile(f.path, o)?.asImageBitmap()
+    }
+    if (image != null) Image(image, null, modifier, contentScale = if (full) ContentScale.Fit else ContentScale.Crop)
+    else Box(modifier.background(Color.Gray))
+}
+
+@Composable
+fun PhotoButtons(s: Store, max: Int, done: (String) -> Unit) {
+    val c = LocalContext.current
+    val file = File(c.cacheDir, "camera.jpg")
+    val uri = FileProvider.getUriForFile(c, "com.example.gymweights.files", file)
+    fun add(u: Uri) { s.addImage(u, max)?.let(done) }
+    val camera = rememberLauncherForActivityResult(TakePicture()) { ok -> if (ok) add(uri) }
+    val gallery = rememberLauncherForActivityResult(GetContent()) { u -> if (u != null) add(u) }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button({ runCatching { camera.launch(uri) } }) { Text("Снять") }
+        OutlinedButton({ gallery.launch("image/*") }) { Text("Из галереи") }
+    }
+}
+
+@Composable
+fun Train(s: Store, open: (String) -> Unit) {
+    Title("Тренажёры")
+    val all = s.data.getJSONArray("machines")
+    all.list().forEach { m ->
+        val es = m.getJSONArray("e").list().sortedBy { it.optLong("d") }
+        val work = es.filter { it.optString("k") != "r" }
+        val last = work.lastOrNull() ?: es.lastOrNull()
+        Card(onClick = { open(m.getString("id")) }, modifier = Modifier.fillMaxWidth()) {
+            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (!m.isNull("ph")) Photo(s, m.getString("ph"), Modifier.padding(end = 10.dp).size(48.dp).clip(RoundedCornerShape(10.dp)))
+                Column(Modifier.weight(1f)) { Text(m.optString("n"), fontWeight = FontWeight.Bold); Text("${es.size} зап.") }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(last?.let { "${fmt(it.optDouble("w"))} кг" } ?: "—", fontWeight = FontWeight.Bold)
+                    if (work.size > 1) {
+                        val d = value(work.last(), "e") - value(work[work.size - 2], "e")
+                        val theme = if (MaterialTheme.colorScheme.background == color(s, "dark", "bg")) "dark" else "light"
+                        Text(if (d > 0) "▲ рост" else if (d < 0) "▼ спад" else "= без изменений",
+                            color = if (d > 0) color(s, theme, "up") else if (d < 0) color(s, theme, "dn") else Color.Gray)
+                    }
+                    es.filter { it.optString("k") == "r" }.maxOfOrNull { it.optDouble("w") }?.let { Text("🏆 ${fmt(it)}") }
+                }
+            }
+        }
+    }
+    var name by remember { mutableStateOf("") }
+    var type by remember { mutableStateOf("bar") }
+    Block {
+        Text("Новый тренажёр")
+        Choice(PRESETS.map { it[0] to it[0] }, name) { n -> name = n; type = PRESETS.first { it[0] == n }[1] }
+        OutlinedTextField(name, { name = it.take(40) }, Modifier.fillMaxWidth(), label = { Text("Название") })
+        Choice(TYPES, type) { type = it }
+        Button({
+            val id = uid()
+            all.put(JSONObject().put("id", id).put("n", name.trim()).put("t", type).put("ph", JSONObject.NULL).put("e", JSONArray()))
+            s.save(); open(id)
+        }, enabled = name.isNotBlank()) { Text("Добавить") }
+    }
+}
+
+@Composable
+fun Chart(v: List<Double>, times: List<Long>, record: Double? = null) {
+    if (v.isEmpty()) { Text("Нет записей"); return }
+    val line = MaterialTheme.colorScheme.primary
+    val gold = MaterialTheme.colorScheme.tertiary
+    val all = v + listOfNotNull(record)
+    val lo = all.min(); val span = (all.max() - lo).takeIf { it > 0 } ?: 1.0
+    Text("макс. ${fmt(all.max())}" + (record?.let { " · рекорд ${fmt(it)}" } ?: ""))
+    Canvas(Modifier.fillMaxWidth().height(160.dp).padding(8.dp)) {
+        fun y(a: Double) = (size.height * (1 - (a - lo) / span)).toFloat()
+        val p = v.mapIndexed { i, a -> Offset(if (v.size == 1) size.width / 2 else size.width * i / (v.size - 1), y(a)) }
+        val area = Path().apply { moveTo(p[0].x, size.height); p.forEach { lineTo(it.x, it.y) }; lineTo(p.last().x, size.height); close() }
+        drawPath(area, line.copy(alpha = .15f))
+        p.zipWithNext { a, b -> drawLine(line, a, b, 6f, StrokeCap.Round) }
+        p.forEach { drawCircle(line, 9f, it) }
+        if (v.size <= 8) {
+            val paint = android.graphics.Paint().apply { color = line.toArgb(); textSize = 11.sp.toPx(); textAlign = android.graphics.Paint.Align.CENTER }
+            p.forEachIndexed { i, o -> drawContext.canvas.nativeCanvas.drawText(fmt(v[i]), o.x, o.y - 14, paint) }
+        }
+        record?.let { drawLine(gold, Offset(0f, y(it)), Offset(size.width, y(it)), 4f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(18f, 12f))) }
+    }
+    Text("мин. ${fmt(lo)} · ${date(times.first())} – ${date(times.last())}", fontSize = 12.sp)
+}
+
+@Composable
+fun Machine(s: Store, m: JSONObject, back: () -> Unit) {
+    val es = m.getJSONArray("e").list().sortedBy { it.optLong("d") }
+    val work = es.filter { it.optString("k") != "r" }
+    val recs = es.filter { it.optString("k") == "r" }
+    val record = recs.ifEmpty { es }.maxOfOrNull { it.optDouble("w") }
+    var filter by remember { mutableStateOf("a") }
+    var metric by remember { mutableStateOf("w") }
+    var kind by remember { mutableStateOf("w") }
+    var w by remember { mutableStateOf(work.lastOrNull()?.optDouble("w")?.let(::fmt) ?: "") }
+    var r by remember { mutableStateOf(work.lastOrNull()?.optString("r") ?: "") }
+    var time by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    TextButton(back) { Text("← Назад") }
+    Title(m.optString("n"))
+    fun setPhoto(id: String?) {
+        if (!m.isNull("ph")) s.delPhoto(m.getString("ph"))
+        m.put("ph", id ?: JSONObject.NULL); s.save()
+    }
+    if (!m.isNull("ph")) { Photo(s, m.getString("ph"), Modifier.fillMaxWidth().height(180.dp)); Confirm("Убрать фото") { setPhoto(null) } }
+    PhotoButtons(s, 900) { setPhoto(it) }
+    Block {
+        Choice(listOf("a" to "Все", "w" to "Рабочие", "r" to "Рекордные"), filter) { filter = it }
+        Choice(listOf("w" to "Вес", "e" to "1ПМ", "v" to "Объём"), metric) { metric = it }
+        val shown = when (filter) { "w" -> work; "r" -> recs; else -> es }
+        Chart(shown.map { value(it, metric) }, shown.map { it.optLong("d") }, record.takeIf { metric == "w" })
+        Text("Рабочий: ${work.lastOrNull()?.let { fmt(it.optDouble("w")) } ?: "—"} · Рекорд: ${record?.let(::fmt) ?: "—"} · 1ПМ: ${work.maxOfOrNull { value(it, "e") }?.let(::fmt) ?: "—"}")
+    }
+    Block {
+        Choice(listOf("w" to "Рабочий вес", "r" to "Рекордный вес"), kind) { kind = it }
+        Number(w, "Вес, кг") { w = it }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(-2.5 to "−2,5", 2.5 to "+2,5").forEach { (d, n) -> OutlinedButton({ w = fmt(maxOf(0.0, (num(w) ?: 0.0) + d)) }) { Text(n) } }
+        }
+        Number(r, "Повторения") { r = it }
+        DateButton(time) { time = it }
+        val kg = num(w)
+        Button({
+            val today = day(time) == day(System.currentTimeMillis())
+            val noon = Calendar.getInstance().apply { timeInMillis = time; set(Calendar.HOUR_OF_DAY, 12); set(Calendar.MINUTE, 0) }
+            val o = JSONObject().put("i", uid()).put("d", if (today) System.currentTimeMillis() else noon.timeInMillis).put("w", kg)
+            if (today) o.put("tm", 1)
+            if (kind == "r") o.put("k", "r")
+            r.toIntOrNull()?.takeIf { it > 0 }?.let { o.put("r", it) }
+            m.getJSONArray("e").put(o); s.save()
+        }, enabled = kg != null && kg >= 0) { Text("Сохранить") }
+    }
+    var best = -1.0
+    val grown = work.filterIndexed { i, e -> val v = value(e, "e"); val up = i > 0 && v > best + 1e-9; best = maxOf(best, v); up }
+    es.reversed().forEach { e ->
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("${fmt(e.optDouble("w"))} кг" + (if (e.has("r")) " × ${e.optInt("r")} · 1ПМ ${fmt(value(e, "e"))}" else "") +
+                    (if (e.optString("k") == "r") " 🏆" else "") + (if (grown.any { it === e }) " ↑ рост" else ""))
+                Text(date(e.optLong("d"), if (e.has("tm")) "d MMMM yyyy, HH:mm" else "d MMMM yyyy"), fontSize = 12.sp)
+            }
+            TextButton({ m.put("e", JSONArray(es.filter { it !== e })); s.save() }) { Text("✕") }
+        }
+    }
+    Confirm("Удалить тренажёр и записи") {
+        if (!m.isNull("ph")) s.delPhoto(m.getString("ph"))
+        s.data.put("machines", JSONArray(s.data.getJSONArray("machines").list().filter { it !== m })); s.save(); back()
+    }
+}
+
+@Composable
+fun History(s: Store) {
+    Title("Посещения")
+    val visits = s.data.getJSONArray("visits").list().sortedByDescending { it.optLong("s") }
+    val done = visits.filter { it.optLong("e") > it.optLong("s") }
+    Text("За 7 дней: ${visits.count { it.optLong("s") > System.currentTimeMillis() - 604_800_000 }} · Всего: ${visits.size} · Средняя: " +
+        if (done.isEmpty()) "—" else dur(done.sumOf { it.optLong("e") - it.optLong("s") } / done.size))
+    var shift by remember { mutableIntStateOf(0) }
+    val month = Calendar.getInstance().apply { set(Calendar.DAY_OF_MONTH, 1); add(Calendar.MONTH, shift) }
+    val prefix = date(month.timeInMillis, "yyyy-MM")
+    val marked = visits.map { day(it.optLong("s")) }.toSet()
+    Block {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton({ shift-- }) { Text("‹") }
+            Text(date(month.timeInMillis, "LLLL yyyy"), Modifier.weight(1f))
+            TextButton({ shift++ }) { Text("›") }
+        }
+        val offset = (month.get(Calendar.DAY_OF_WEEK) + 5) % 7
+        val cells = listOf("Пн","Вт","Ср","Чт","Пт","Сб","Вс") + List(offset) { "" } + (1..month.getActualMaximum(Calendar.DAY_OF_MONTH)).map { "$it" }
+        cells.chunked(7).forEach { week ->
+            Row {
+                (week + List(7 - week.size) { "" }).forEach { d ->
+                    val on = d.toIntOrNull()?.let { "$prefix-%02d".format(it) in marked } == true
+                    Box(Modifier.weight(1f).height(34.dp).background(if (on) MaterialTheme.colorScheme.primary else Color.Transparent, CircleShape), Alignment.Center) {
+                        Text(d, color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
+                    }
+                }
+            }
+        }
+    }
+    var time by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var from by remember { mutableStateOf<Int?>(null) }
+    var to by remember { mutableStateOf<Int?>(null) }
+    Block {
+        Text("Добавить посещение вручную")
+        DateButton(time) { time = it }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { TimeButton("Пришёл", from) { from = it }; TimeButton("Ушёл", to) { to = it } }
+        Button({
+            fun at(min: Int) = Calendar.getInstance().apply {
+                timeInMillis = time; set(Calendar.HOUR_OF_DAY, min / 60); set(Calendar.MINUTE, min % 60); set(Calendar.SECOND, 0)
+            }.timeInMillis
+            val start = at(from!!)
+            s.data.getJSONArray("visits").put(JSONObject().put("id", uid()).put("s", start).put("e", maxOf(start, to?.let(::at) ?: start)))
+            from = null; to = null; s.save()
+        }, enabled = from != null) { Text("Добавить") }
+    }
+    val machines = s.data.getJSONArray("machines").list()
+    visits.forEach { v ->
+        val start = v.optLong("s")
+        Block {
+            Text(date(start, "d MMMM yyyy"), fontWeight = FontWeight.Bold)
+            Text(date(start, "HH:mm") + when {
+                v.isNull("e") -> " · идёт"
+                v.optLong("e") > start -> " – ${date(v.optLong("e"), "HH:mm")} · ${dur(v.optLong("e") - start)}"
+                else -> ""
+            })
+            machines.forEach { m ->
+                m.getJSONArray("e").list().filter { day(it.optLong("d")) == day(start) }.maxByOrNull { it.optLong("d") }
+                    ?.let { Text("${m.optString("n")} ${fmt(it.optDouble("w"))} кг", fontSize = 13.sp) }
+            }
+            Confirm("Удалить") { s.data.put("visits", JSONArray(visits.filter { it !== v })); s.save() }
+        }
+    }
+}
+
+@Composable
+fun Stats(s: Store) {
+    Title("Замеры тела")
+    val body = s.data.getJSONObject("body")
+    var time by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    DateButton(time) { time = it }
+    fun list(k: String) = (body.optJSONArray(k) ?: JSONArray()).list().sortedBy { it.optLong("d") }
+    val w = list("bw").lastOrNull()?.optDouble("v"); val h = list("ht").lastOrNull()?.optDouble("v")
+    if (w != null && h != null && h > 0) {
+        val b = w / (h / 100) / (h / 100)
+        Block { Text("Индекс массы тела: ${fmt(b)} — ${if (b < 18.5) "ниже нормы" else if (b < 25) "норма" else if (b < 30) "выше нормы" else "ожирение"}") }
+    }
+    listOf("bw" to "Вес тела, кг", "ht" to "Рост, см", "arm" to "Руки, см", "fa" to "Предплечья, см", "sh" to "Плечи, см",
+        "ch" to "Грудь, см", "wa" to "Талия, см", "lg" to "Ноги, см", "cf" to "Икры, см").forEach { (k, title) ->
+        key(k) {
+            val es = list(k)
+            var v by remember { mutableStateOf("") }
+            var history by remember { mutableStateOf(false) }
+            Block {
+                val delta = if (es.size > 1) es.last().optDouble("v") - es[0].optDouble("v") else null
+                Text("$title: ${es.lastOrNull()?.let { fmt(it.optDouble("v")) } ?: "—"}" + (delta?.let { " (с начала ${if (it > 0) "+" else ""}${fmt(it)})" } ?: ""), fontWeight = FontWeight.Bold)
+                if (es.isNotEmpty()) Chart(es.map { it.optDouble("v") }, es.map { it.optLong("d") })
+                Number(v, "Новое значение") { v = it }
+                Row {
+                    val n = num(v)
+                    Button({
+                        val a = body.optJSONArray(k) ?: JSONArray().also { body.put(k, it) }
+                        a.put(JSONObject().put("i", uid()).put("d", time).put("v", n)); v = ""; s.save()
+                    }, enabled = n != null && n > 0) { Text("Сохранить") }
+                    TextButton({ history = !history }) { Text("История (${es.size})") }
+                }
+                if (history) es.reversed().forEach { e ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("${date(e.optLong("d"), "d MMMM yyyy")}: ${fmt(e.optDouble("v"))}", Modifier.weight(1f))
+                        TextButton({ body.put(k, JSONArray(es.filter { it !== e })); s.save() }) { Text("✕") }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun Photos(s: Store) {
+    Title("Фото")
+    val photos = s.data.getJSONArray("photos").list().sortedByDescending { it.optLong("d") }
+    var view by remember { mutableStateOf<String?>(null) }
+    PhotoButtons(s, 1600) { s.data.getJSONArray("photos").put(JSONObject().put("id", it).put("d", System.currentTimeMillis())); s.save() }
+    photos.chunked(3).forEach { row ->
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            row.forEach { p ->
+                Column(Modifier.weight(1f).clickable { view = p.getString("id") }) {
+                    Photo(s, p.getString("id"), Modifier.fillMaxWidth().aspectRatio(.75f))
+                    Text(date(p.optLong("d"), "dd.MM.yy HH:mm"), fontSize = 11.sp)
+                }
+            }
+            repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+        }
+    }
+    photos.find { it.optString("id") == view }?.let { p ->
+        Dialog({ view = null }) {
+            Block {
+                Photo(s, p.getString("id"), Modifier.fillMaxWidth().height(420.dp), true)
+                Text(date(p.optLong("d"), "d MMMM yyyy, HH:mm"))
+                TextButton({ view = null }) { Text("Закрыть") }
+                Confirm("Удалить фото") {
+                    s.delPhoto(p.getString("id")); s.data.put("photos", JSONArray(photos.filter { it !== p })); view = null; s.save()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun Settings(s: Store) {
+    val c = LocalContext.current
+    val st = s.data.getJSONObject("settings")
+    var msg by remember { mutableStateOf("") }
+    var apk by remember { mutableStateOf<String?>(null) }
+    var withPhotos by remember { mutableStateOf(true) }
+    var text by remember { mutableStateOf("") }
+    var theme by remember { mutableStateOf("dark") }
+    val save = rememberLauncherForActivityResult(CreateDocument("application/json")) { u ->
+        if (u != null) msg = runCatching { s.export(u, withPhotos); "Копия сохранена" }.getOrDefault("Ошибка сохранения")
+    }
+    val pick = rememberLauncherForActivityResult(OpenDocument()) { u -> if (u != null) msg = s.import(u) }
+    Title("Настройки")
+    Block {
+        Text("Тема")
+        Choice(listOf("auto" to "Авто", "light" to "Светлая", "dark" to "Тёмная"), st.optString("mode", "auto")) { st.put("mode", it); s.save() }
+    }
+    Block {
+        Text("Цвета")
+        Choice(listOf("light" to "Светлая", "dark" to "Тёмная"), theme) { theme = it }
+        fun put(t: String, k: String, v: String) { (st.optJSONObject(t) ?: JSONObject().also { st.put(t, it) }).put(k, v); s.save() }
+        Text("Быстрый выбор акцента")
+        Choice(listOf("#ff5a1f" to "Оранжевый", "#2563eb" to "Синий", "#16a34a" to "Зелёный", "#7c3aed" to "Фиолетовый", "#db2777" to "Розовый", "#0d9488" to "Бирюзовый"), "") {
+            put("light", "ac", it); put("dark", "ac", it)
+        }
+        KEYS.forEachIndexed { i, k ->
+            key(theme, k, color(s, theme, k)) {
+                var v by remember { mutableStateOf(st.optJSONObject(theme)?.optString(k)?.ifEmpty { null } ?: DEF.getValue(theme)[i]) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.padding(end = 8.dp).size(28.dp).background(color(s, theme, k), CircleShape).border(1.dp, Color.Gray, CircleShape))
+                    OutlinedTextField(v, { v = it.take(7); if (v.matches(Regex("#[0-9a-fA-F]{6}"))) put(theme, k, v) }, label = { Text(NAMES[i]) }, singleLine = true)
+                }
+            }
+        }
+        Confirm("Сбросить цвета этой темы") { st.remove(theme); s.save() }
+    }
+    Block {
+        Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(withPhotos, { withPhotos = it }); Text("Включить фотографии") }
+        Button({ save.launch("gym-backup.json") }) { Text("Экспорт копии") }
+        Button({ pick.launch(arrayOf("*/*")) }) { Text("Импорт из файла (заменит данные)") }
+        OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth(), label = { Text("Или вставьте текст копии") }, maxLines = 4)
+        Button({ msg = s.importText(text) }, enabled = text.isNotBlank()) { Text("Импорт из текста") }
+        Confirm("Вернуть настройки по умолчанию") { s.data.put("settings", JSONObject()); s.save() }
+        Confirm("Удалить все данные") { s.wipe() }
+    }
+    Block {
+        Text("Версия ${BuildConfig.VERSION_NAME}")
+        Button({
+            msg = "Проверяю GitHub…"
+            thread {
+                val result = runCatching {
+                    val j = JSONObject(java.net.URL("https://api.github.com/repos/${BuildConfig.REPO}/releases/latest").readText())
+                    j.getString("tag_name").removePrefix("v") to j.getJSONArray("assets").getJSONObject(0).getString("browser_download_url")
+                }.getOrNull()
+                val newer = result != null && result.first.substringAfterLast('.').toInt() + 100 > BuildConfig.VERSION_CODE
+                apk = if (newer) result?.second else null
+                msg = if (result == null) "Не удалось проверить" else if (newer) "Доступна ${result.first}" else "Установлена последняя версия"
+            }
+        }) { Text("Проверить обновление") }
+        apk?.let { url -> Button({ c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }) { Text("Скачать APK") } }
+    }
+    Text(msg)
+}
