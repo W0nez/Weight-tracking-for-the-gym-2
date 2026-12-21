@@ -172,24 +172,75 @@ class Store(private val c: Context) {
                 }
             }
         }
+        fun requireString(record: JSONObject, key: String) {
+            require(record.opt(key) is String && record.optString(key).isNotBlank()) {
+                "Отсутствует или повреждено поле $key"
+            }
+        }
+        fun requireNumber(record: JSONObject, key: String) {
+            require(record.opt(key) is Number) { "Отсутствует или повреждено поле $key" }
+        }
+
         val machines = d.optJSONArray("machines")
         validateObjectArray(machines)
         if (machines != null) {
             for (index in 0 until machines.length()) {
                 val machine = machines.getJSONObject(index)
+                requireString(machine, "id")
+                requireString(machine, "n")
+                requireString(machine, "t")
+                require(machine.isNull("ph") || machine.opt("ph") is String) {
+                    "Некорректная ссылка на фотографию тренажёра"
+                }
                 val entries = machine.optJSONArray("e")
                     ?: error("В записи тренажёра отсутствует история упражнения")
                 validateObjectArray(entries)
+                for (entryIndex in 0 until entries.length()) {
+                    val entry = entries.getJSONObject(entryIndex)
+                    requireNumber(entry, "d")
+                    requireNumber(entry, "w")
+                    if (entry.has("i")) requireString(entry, "i")
+                    if (entry.has("r") && !entry.isNull("r")) requireNumber(entry, "r")
+                    if (entry.has("k") && !entry.isNull("k")) {
+                        require(entry.opt("k") is String) { "Некорректный тип записи упражнения" }
+                    }
+                }
             }
         }
-        validateObjectArray(d.optJSONArray("visits"))
-        validateObjectArray(d.optJSONArray("photos"))
+        val visits = d.optJSONArray("visits")
+        validateObjectArray(visits)
+        if (visits != null) {
+            for (index in 0 until visits.length()) {
+                val visit = visits.getJSONObject(index)
+                requireString(visit, "id")
+                requireNumber(visit, "s")
+                require(visit.isNull("e") || visit.opt("e") is Number) {
+                    "Некорректное время окончания посещения"
+                }
+            }
+        }
+        val photoMetadata = d.optJSONArray("photos")
+        validateObjectArray(photoMetadata)
+        if (photoMetadata != null) {
+            for (index in 0 until photoMetadata.length()) {
+                val photo = photoMetadata.getJSONObject(index)
+                requireString(photo, "id")
+                requireNumber(photo, "d")
+            }
+        }
         d.optJSONObject("body")?.let { body ->
             val keys = body.keys()
             while (keys.hasNext()) {
                 val value = body.get(keys.next())
                 require(value is org.json.JSONArray) { "Некорректная история замеров" }
-                validateObjectArray(value as org.json.JSONArray)
+                val records = value as org.json.JSONArray
+                validateObjectArray(records)
+                for (index in 0 until records.length()) {
+                    val record = records.getJSONObject(index)
+                    requireNumber(record, "d")
+                    requireNumber(record, "v")
+                    if (record.has("i")) requireString(record, "i")
+                }
             }
         }
 
