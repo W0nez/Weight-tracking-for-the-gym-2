@@ -105,17 +105,51 @@ class Store(private val c: Context) {
     }
 
     fun addImage(u: Uri, max: Int): String? = runCatching {
+        require(max > 0) { "Некорректный размер фотографии" }
         val src = android.graphics.ImageDecoder.createSource(c.contentResolver, u)
         val id = uid()
-        for ((name, side) in listOf(id to max, "${id}_t" to 260)) {
-            val bmp = android.graphics.ImageDecoder.decodeBitmap(src) { d, info, _ ->
-                val k = minOf(1f, side.toFloat() / maxOf(info.size.width, info.size.height))
-                d.setTargetSize(maxOf(1, (info.size.width * k).toInt()), maxOf(1, (info.size.height * k).toInt()))
+        val dir = File(c.filesDir, "photos")
+        require(dir.mkdirs() || dir.isDirectory) { "Не удалось создать каталог фотографий" }
+        val original = photo(id)
+        val thumbnailFile = photo("${id}_t")
+        val tempOriginal = File(dir, ".${id}.original.tmp")
+        val tempThumbnail = File(dir, ".${id}.thumbnail.tmp")
+        var installed = false
+
+        try {
+            for ((target, side) in listOf(tempOriginal to max, tempThumbnail to 260)) {
+                val bmp = android.graphics.ImageDecoder.decodeBitmap(src) { decoder, info, _ ->
+                    val scale = minOf(1f, side.toFloat() / maxOf(info.size.width, info.size.height))
+                    decoder.setTargetSize(
+                        maxOf(1, (info.size.width * scale).toInt()),
+                        maxOf(1, (info.size.height * scale).toInt())
+                    )
+                }
+                try {
+                    target.outputStream().use { output ->
+                        check(bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, output)) {
+                            "Не удалось сохранить фотографию"
+                        }
+                        output.flush()
+                    }
+                } finally {
+                    bmp.recycle()
+                }
             }
-            photo(name).apply { parentFile?.mkdirs() }.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, it) }
-            bmp.recycle()
+
+            require(!original.exists() && !thumbnailFile.exists()) { "Фотография с таким ID уже существует" }
+            check(tempOriginal.renameTo(original)) { "Не удалось установить оригинал фотографии" }
+            check(tempThumbnail.renameTo(thumbnailFile)) { "Не удалось установить миниатюру фотографии" }
+            installed = true
+            id
+        } finally {
+            tempOriginal.delete()
+            tempThumbnail.delete()
+            if (!installed) {
+                original.delete()
+                thumbnailFile.delete()
+            }
         }
-        id
     }.getOrNull()
 
     fun export(u: Uri, withPhotos: Boolean) {
