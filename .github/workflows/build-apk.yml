@@ -73,11 +73,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v2.0.$GITHUB_RUN_NUMBER"
-          TITLE="2.0.$GITHUB_RUN_NUMBER"
+          TAG="v2.1-beta"
+          TITLE="2.1 beta"
+          VERSION_CODE=$((100 + GITHUB_RUN_NUMBER))
+          NOTES="Beta build. versionCode=$VERSION_CODE"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" app-release.apk --clobber
-            gh release edit "$TAG" --title "$TITLE" --latest
+            gh release edit "$TAG" --title "$TITLE" --prerelease --notes "$NOTES"
           else
-            gh release create "$TAG" app-release.apk --target "$GITHUB_SHA" --title "$TITLE" --latest
+            gh release create "$TAG" app-release.apk --target "$GITHUB_SHA" --title "$TITLE" --prerelease --notes "$NOTES"
           fi
