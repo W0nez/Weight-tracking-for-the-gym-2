@@ -34,6 +34,8 @@ import android.os.Looper
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        CrashReport.install(this)
+        CrashReport.pending(this)?.let { CrashReport.show(this, it); return }
         val store = Store(this)
         setContent { App(store) }
         // Old Capacitor builds also kept a localStorage copy. Read it only when
