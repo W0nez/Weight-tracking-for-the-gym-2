@@ -17,7 +17,7 @@ class Store(private val c: Context) {
     var broken = false; private set
     var data = load(); private set
 
-    private fun load(): JSONObject = try {
+    private fun load(): JSONObject = norm(try {
         if (!file.exists() && !File(file.path + ".bak").exists()) {
             JSONObject()
         } else {
@@ -33,7 +33,7 @@ class Store(private val c: Context) {
     } catch (e: Exception) {
         broken = true
         JSONObject()
-    }
+    })
 
     private fun norm(o: JSONObject) = o.apply {
         for (k in listOf("machines", "visits", "photos")) if (optJSONArray(k) == null) put(k, JSONArray())
