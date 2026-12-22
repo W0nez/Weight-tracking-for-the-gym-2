@@ -1011,6 +1011,15 @@ fun Settings(s: Store) {
     val storage = s.diagnostics()
     Title("Настройки")
     Block {
+        Text("Как использовать приложение", fontWeight = FontWeight.Bold)
+        Choice(listOf("simple" to "Только вес и замеры", "full" to "Полный дневник тренировок"), st.optString("appMode", "full")) {
+            st.put("appMode", it)
+            s.save()
+        }
+        Text("В простом режиме доступны вес и замеры. Полный режим дополнительно включает тренировки, историю и статистику.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+    }
+    Block {
         Text("Отображение человека", fontWeight = FontWeight.Bold)
         Choice(listOf("male" to "Мужчина", "female" to "Девушка"), st.optString("gender", "male")) {
             st.put("gender", it); s.save()
