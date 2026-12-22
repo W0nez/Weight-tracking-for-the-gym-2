@@ -30,7 +30,7 @@ fun BodyMap(sex: String, tired: Set<String>, fresh: Color, hot: Color, line: Col
         for (view in listOf("front", "back")) Box(Modifier.weight(1f).fillMaxHeight()) {
             BodyLayer(sex, view, "base", Color(0xFF59616B))
             listOf("sh" to "shoulders", "ar" to "arms", "lg" to "legs",
-                (if (view == "front") "ch" else "bk") to (if (view == "front") "chest" else "back")).forEach { (file, group) ->
+                (if (view == "front") "ch" else "bk") to (if (view == "front") "chest" else "back")).plus(if (view == "front") listOf("ab" to "abs") else emptyList()).forEach { (file, group) ->
                 BodyLayer(sex, view, file, if (group in tired) hot else fresh)
             }
             BodyLayer(sex, view, "line", line)

@@ -74,38 +74,21 @@ fun App(s: Store) {
         var tab by remember { mutableIntStateOf(0) }
         var open by remember { mutableStateOf<String?>(null) }
         var showSetup by remember { mutableStateOf(!settings.optBoolean("setupComplete", false)) }
-        var setupMode by remember { mutableStateOf(settings.optString("appMode", "full")) }
         var setupGender by remember { mutableStateOf(settings.optString("gender", "male")) }
         if (showSetup) {
             AlertDialog(
                 onDismissRequest = { },
-                title = { Text("Настроим приложение") },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("Как вы хотите использовать приложение?", fontWeight = FontWeight.Bold)
-                        listOf("simple" to "Только вес и замеры", "full" to "Полный дневник тренировок").forEach { (value, label) ->
-                            Row(Modifier.fillMaxWidth().clickable { setupMode = value }, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                                RadioButton(selected = setupMode == value, onClick = { setupMode = value })
-                                Text(label)
-                            }
-                        }
-                        Text("Кого показывать на главном экране?", fontWeight = FontWeight.Bold)
-                        listOf("male" to "Мужчина", "female" to "Девушка").forEach { (value, label) ->
-                            Row(Modifier.fillMaxWidth().clickable { setupGender = value }, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                                RadioButton(selected = setupGender == value, onClick = { setupGender = value })
-                                Text(label)
-                            }
-                        }
-                    }
-                },
+                title = { Text("Кто будет на главном экране?") },
+                text = { Text("От выбора зависит рисунок тела на главном экране. Его можно изменить в настройках.") },
                 confirmButton = {
                     TextButton(onClick = {
-                        settings.put("appMode", setupMode)
-                        settings.put("gender", setupGender)
-                        settings.put("setupComplete", true)
-                        s.save()
-                        showSetup = false
-                    }) { Text("Продолжить") }
+                        settings.put("gender", "male"); settings.put("setupComplete", true); s.save(); showSetup = false
+                    }) { Text("Мужчина") }
+                },
+                dismissButton = {
+                    TextButton(onClick = {
+                        settings.put("gender", "female"); settings.put("setupComplete", true); s.save(); showSetup = false
+                    }) { Text("Девушка") }
                 }
             )
         }
@@ -118,7 +101,7 @@ fun App(s: Store) {
                     if (s.broken) Text("Файл данных повреждён и не перезаписывается. Импортируйте копию в настройках.", color = MaterialTheme.colorScheme.error)
                     when {
                         machine != null -> Machine(s, machine) { open = null }
-                        tab == 0 -> Home(s, settings.optString("gender", "male"), settings.optString("appMode", "full"))
+                        tab == 0 -> Home(s, settings.optString("gender", "male"))
                         tab == 1 -> Train(s) { open = it }
                         tab == 2 -> History(s)
                         tab == 3 -> Stats(s)
