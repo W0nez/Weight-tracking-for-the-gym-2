@@ -20,7 +20,10 @@ object CrashReport {
         val f = file(a)
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
-            runCatching { f.writeText("Версия ${BuildConfig.VERSION_NAME}\n" + Log.getStackTraceString(error)) }
+            runCatching {
+                val old = if (f.isFile) f.readText().take(6000) + "\n\n--- ошибка в следующем запуске ---\n" else ""
+                f.writeText(old + "Версия ${BuildConfig.VERSION_NAME}, поток ${thread.name}\n" + Log.getStackTraceString(error))
+            }
             previous?.uncaughtException(thread, error)
         }
     }
@@ -37,8 +40,8 @@ object CrashReport {
             }
         }
         val go = Button(a).apply {
-            this.text = "Очистить и запустить снова"
-            setOnClickListener { file(a).delete(); a.recreate() }
+            this.text = "Очистить и закрыть (потом откройте приложение сами)"
+            setOnClickListener { file(a).delete(); a.finishAffinity() }
         }
         val column = LinearLayout(a).apply {
             orientation = LinearLayout.VERTICAL; setPadding(32, 64, 32, 32)
