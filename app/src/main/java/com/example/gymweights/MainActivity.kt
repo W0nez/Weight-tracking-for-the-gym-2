@@ -86,7 +86,6 @@ fun App(s: Store) {
                         tab == 1 -> Train(s) { open = it }
                         tab == 2 -> History(s)
                         tab == 3 -> Stats(s)
-                        tab == 4 -> Photos(s)
                         else -> Settings(s)
                     }
                 }

@@ -23,7 +23,7 @@ private val LIME = Color(0xFFD4FF32)
 private val BLUE = Color(0xFF35BDF2)
 private val GROUPS = mapOf("legs" to "Ноги", "back" to "Спина", "chest" to "Грудь", "shoulders" to "Плечи", "arms" to "Руки", "abs" to "Пресс")
 
-private fun group(m: JSONObject): String {
+fun group(m: JSONObject): String {
     val n = m.optString("n").lowercase()
     return when {
         m.optString("t") == "lg" || "присед" in n || "станов" in n || "ног" in n -> "legs"
@@ -91,27 +91,7 @@ fun Home(s: Store) {
 
     
 
-    Card(Modifier.fillMaxWidth(), RoundedCornerShape(26.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF202226))) {
-        Column(Modifier.padding(17.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("ЧТО ТРЕНИРОВАЛОСЬ ЗА ПОСЛЕДНИЕ 48 ЧАСОВ", color = Color(0xFF9CA1A8), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
-                    Text(if (recent.isEmpty()) "Пока нет новых записей" else "Есть недавние записи",
-                        color = Color.White, fontWeight = FontWeight.Bold, fontSize = 19.sp)
-                    Text("Подсвечены группы мышц, по которым добавлялись упражнения.", color = Color(0xFF92969D), fontSize = 11.sp)
-                }
-                Column(horizontalAlignment = Alignment.End) {
-                    Text("${recent.size}", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-                    Text("записей", color = Color(0xFF8F949B), fontSize = 11.sp)
-                }
-            }
-            BodyMap(tired, Color(0xFFDADCE0), ORANGE, Color(0xFF2A2D31))
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                LegendDot(Color(0xFFDADCE0), "Нет недавних записей"); LegendDot(ORANGE, "Есть записи")
-            }
-            if (tired.isNotEmpty()) Text(MUSCLE_NAMES.filterKeys { it in tired }.values.joinToString(" · "), color = Color(0xFFB4B8BE), fontSize = 12.sp)
-        }
-    }
+    LastWorkoutCard(s)
 
     Card(Modifier.fillMaxWidth(), RoundedCornerShape(26.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF202226))) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -156,21 +136,22 @@ private fun LegendDot(color: Color, label: String) {
 
 @Composable
 fun NavBar(tab: Int, select: (Int) -> Unit) {
-    val items = listOf("Главная", "Тренировка", "Зал", "Замеры", "Фото")
-    val symbols = listOf("⌂", "Ⅱ", "◷", "▥", "▧")
-    Row(Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.weight(1f).background(Color(0xFF202226), RoundedCornerShape(30.dp)).padding(5.dp), verticalAlignment = Alignment.CenterVertically) {
-            items.forEachIndexed { i, label ->
+    val items = listOf("🏠" to "Главная", "💪" to "Тренировки", "🏋️" to "Зал", "📏" to "Замеры")
+    val panel = Color(0xFF2B3544); val chosen = Color(0xFF3D4D66); val idle = Color(0xFFC3CAD4)
+    Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f).background(panel, RoundedCornerShape(26.dp)).padding(4.dp)) {
+            items.forEachIndexed { i, (emoji, label) ->
                 val selected = tab == i
-                Column(Modifier.weight(1f).clip(RoundedCornerShape(24.dp)).background(if (selected) Color(0xFF30343A) else Color.Transparent)
-                    .clickable { select(i) }.padding(vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(symbols[i], color = if (selected) BLUE else Color(0xFFB4BAC2), fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                    Text(label, color = if (selected) BLUE else Color(0xFFB4BAC2), fontSize = 9.sp, maxLines = 1, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
+                Column(Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(22.dp))
+                    .background(if (selected) chosen else Color.Transparent).clickable { select(i) }.padding(vertical = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                    Text(emoji, fontSize = 18.sp)
+                    Text(label, color = if (selected) BLUE else idle, fontSize = 10.sp, maxLines = 1, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
                 }
             }
         }
-        Box(Modifier.padding(start = 8.dp).size(56.dp).background(Color(0xFF202226), CircleShape).clickable { select(5) }, Alignment.Center) {
-            Text("⚙", color = if (tab == 5) BLUE else Color(0xFFB4BAC2), fontSize = 26.sp)
+        Box(Modifier.padding(start = 8.dp).size(48.dp).background(panel, CircleShape).clickable { select(4) }, Alignment.Center) {
+            Text("⚙", color = if (tab == 4) BLUE else idle, fontSize = 22.sp)
         }
     }
 }

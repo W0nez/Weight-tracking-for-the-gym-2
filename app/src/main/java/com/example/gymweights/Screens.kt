@@ -476,6 +476,7 @@ fun Machine(s: Store, m: JSONObject, back: () -> Unit) {
 @Composable
 fun History(s: Store) {
     Title("История тренировок")
+    WeekBlock(s)
     val visits = s.data.getJSONArray("visits").list().sortedByDescending { it.optLong("s") }
     val machines = s.data.getJSONArray("machines").list()
     val now = System.currentTimeMillis()
@@ -1058,7 +1059,10 @@ fun Settings(s: Store) {
             color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
     }
     Block {
+        Text("Weight Tracking for the Gym", fontWeight = FontWeight.Bold)
         Text("Версия ${BuildConfig.VERSION_NAME}")
+        Text("Номер сборки: ${BuildConfig.VERSION_CODE}")
+        Text("Дата сборки: ${BuildConfig.BUILD_DATE}")
         Button({
             msg = "Проверяю GitHub…"
             apk = null
@@ -1075,7 +1079,7 @@ fun Settings(s: Store) {
                     val tag = json.optString("tag_name").removePrefix("v")
                     val parts = tag.split(".")
                     require(parts.size == 3 && parts.all { it.toIntOrNull() != null }) { "Некорректная версия релиза" }
-                    val releaseCode = 100 + parts[2].toInt()
+                    val releaseCode = parts[0].toInt() * 10000 + parts[1].toInt() * 100 + parts[2].toInt()
                     val assets = json.optJSONArray("assets") ?: JSONArray()
                     val download = (0 until assets.length()).map { assets.getJSONObject(it) }
                         .firstOrNull { it.optString("name").endsWith(".apk", ignoreCase = true) }
