@@ -1,5 +1,8 @@
 plugins { id("com.android.application"); id("org.jetbrains.kotlin.android"); id("org.jetbrains.kotlin.plugin.compose") }
-val run = (System.getenv("GITHUB_RUN_NUMBER") ?: "0").toInt()
+val props = java.util.Properties().apply { rootProject.file("version.properties").takeIf { it.exists() }?.reader()?.use { load(it) } }
+val baseVersion = props.getProperty("BASE") ?: "2.1"
+val patch = (System.getenv("APP_PATCH") ?: props.getProperty("PATCH") ?: "0").toInt()
+val (verMajor, verMinor) = baseVersion.split(".").map { it.toInt() }
 val keystoreFile = System.getenv("KEYSTORE_FILE")
 val repository = System.getenv("GITHUB_REPOSITORY") ?: "W0nez/Weight-tracking-for-the-gym-2"
 android {
@@ -8,8 +11,9 @@ android {
     defaultConfig {
         applicationId = "com.example.gymweights"
         minSdk = 28; targetSdk = 35
-        versionCode = 100 + run
-        versionName = "2.0.$run"
+        versionCode = verMajor * 10000 + verMinor * 100 + patch
+        versionName = "$baseVersion.${"%02d".format(patch)}"
+        buildConfigField("String", "BUILD_DATE", "\"${java.time.LocalDate.now()}\"")
         buildConfigField("String", "REPO", "\"$repository\"")
     }
     signingConfigs { create("release") {
