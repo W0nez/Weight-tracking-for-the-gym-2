@@ -756,7 +756,7 @@ fun History(s: Store) {
             onDismissRequest = { selectedDay = null },
             title = {
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(selected.toDateLabel(), fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                    Text(selectedDayVisits.firstOrNull()?.let { date(it.optLong("s"), "d MMMM yyyy") } ?: selected, fontSize = 21.sp, fontWeight = FontWeight.Bold)
                     if (selected == day(now)) Text("Сегодня", color = MaterialTheme.colorScheme.primary,
                         fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
