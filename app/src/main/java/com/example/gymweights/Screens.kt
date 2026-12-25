@@ -152,9 +152,29 @@ fun PhotoButtons(s: Store, max: Int, done: (String) -> Unit) {
 
 @Composable
 fun Train(s: Store, open: (String) -> Unit) {
-    Title("Тренажёры")
+    Title("Упражнения")
     val all = s.data.getJSONArray("machines")
-    all.list().forEach { m ->
+    var search by remember { mutableStateOf("") }
+    OutlinedTextField(
+        value = search,
+        onValueChange = { search = it.take(50) },
+        modifier = Modifier.fillMaxWidth(),
+        singleLine = true,
+        label = { Text("Поиск упражнений") },
+        placeholder = { Text("Название упражнения") },
+        leadingIcon = { Text("⌕", fontSize = 22.sp) },
+        trailingIcon = {
+            if (search.isNotEmpty()) TextButton({ search = "" }) { Text("Очистить") }
+        }
+    )
+    val visibleMachines = all.list()
+        .filter { it.optString("n").contains(search.trim(), ignoreCase = true) }
+        .sortedBy { it.optString("n").lowercase() }
+    if (visibleMachines.isEmpty()) {
+        Text(if (search.isBlank()) "Упражнений пока нет." else "Ничего не найдено. Можно создать новое упражнение ниже.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    visibleMachines.forEach { m ->
         val es = m.getJSONArray("e").list().sortedBy { it.optLong("d") }
         val work = es.filter { it.optString("k") != "r" }
         val last = work.lastOrNull() ?: es.lastOrNull()
@@ -683,7 +703,12 @@ fun History(s: Store) {
                     val selected = dateKey != null && dateKey == selectedDay
                     Column(
                         Modifier.weight(1f).padding(vertical = 2.dp)
-                            .height(43.dp)
+                            .height(58.dp)
+                            .border(
+                                width = if (dateKey == day(now)) 2.dp else 0.dp,
+                                color = if (dateKey == day(now)) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                shape = RoundedCornerShape(11.dp)
+                            )
                             .background(
                                 when {
                                     selected -> MaterialTheme.colorScheme.tertiary
@@ -692,14 +717,18 @@ fun History(s: Store) {
                                             .coerceIn(0.12f, 0.5f)
                                     )
                                     else -> Color.Transparent
-                                }, RoundedCornerShape(9.dp)
+                                }, RoundedCornerShape(11.dp)
                             )
-                            .clickable { if (dateKey != null) selectedDay = if (selectedDay == dateKey) null else dateKey },
+                            .clickable { if (dateKey != null) selectedDay = dateKey },
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
-                        Text(d, fontSize = 12.sp, color = if (selected)
-                            MaterialTheme.colorScheme.onTertiary else MaterialTheme.colorScheme.onSurface)
+                        Text(d, fontSize = 19.sp, fontWeight = FontWeight.Bold,
+                            color = when {
+                                selected -> MaterialTheme.colorScheme.onTertiary
+                                dateKey == day(now) -> MaterialTheme.colorScheme.primary
+                                else -> MaterialTheme.colorScheme.onSurface
+                            })
                         if (stats != null) {
                             Text("${stats.first} тр.", fontSize = 8.sp,
                                 color = if (selected) MaterialTheme.colorScheme.onTertiary
@@ -720,34 +749,46 @@ fun History(s: Store) {
             Text("Число — тренировки · кг — рабочий объём",
                 fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        if (selectedDay != null) {
-            Divider(color = MaterialTheme.colorScheme.outlineVariant)
-            Text(date(selectedDayVisits.firstOrNull()?.optLong("s") ?: now, "d MMMM yyyy"),
-                fontWeight = FontWeight.SemiBold)
-            if (selectedDayVisits.isEmpty()) {
-                Text("В этот день тренировок нет.",
-                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            } else {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Column(Modifier.weight(1f)) {
-                        Text("${selectedDayVisits.size}", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                        Text("тренировок", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Column(Modifier.weight(1f)) {
-                        Text("${selectedDaySets.size}", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                        Text("подходов с весом", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Column(Modifier.weight(1f)) {
-                        Text("${fmt(volume(selectedDaySets))} кг", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                        Text("общий объём", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+
+    selectedDay?.let { selected ->
+        AlertDialog(
+            onDismissRequest = { selectedDay = null },
+            title = {
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(selected.toDateLabel(), fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                    if (selected == day(now)) Text("Сегодня", color = MaterialTheme.colorScheme.primary,
+                        fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
+            },
+            text = {
+                if (selectedDayVisits.isEmpty()) {
+                    Text("В этот день тренировок нет.")
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Column(Modifier.weight(1f)) {
+                                Text("${selectedDayVisits.size}", fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                                Text("тренировок", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Column(Modifier.weight(1f)) {
+                                Text("${selectedDaySets.size}", fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                                Text("подходов", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Column(Modifier.weight(1f)) {
+                                Text("${fmt(volume(selectedDaySets))}", fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                                Text("объём, кг", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                        if (selectedDayDuration > 0) {
+                            Text("Длительность: ${dur(selectedDayDuration)}",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                        }
                     }
                 }
-                if (selectedDayDuration > 0) {
-                    Text("Суммарная длительность завершённых посещений: ${dur(selectedDayDuration)}",
-                        fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-        }
+            },
+            confirmButton = { TextButton({ selectedDay = null }) { Text("Закрыть") } }
+        )
     }
 
     var time by remember { mutableLongStateOf(now) }
@@ -1099,4 +1140,15 @@ fun Settings(s: Store) {
         apk?.let { url -> Button({ c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }) { Text("Скачать APK") } }
     }
     Text(msg)
+    Spacer(Modifier.height(8.dp))
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        OutlinedButton(
+            onClick = {
+                c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/W0nez")))
+            },
+            shape = RoundedCornerShape(16.dp)
+        ) {
+            Text("◉  GitHub", fontWeight = FontWeight.SemiBold)
+        }
+    }
 }
