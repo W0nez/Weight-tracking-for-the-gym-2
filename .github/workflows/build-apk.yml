@@ -50,6 +50,16 @@ jobs:
           keytool -list -keystore "$KEYSTORE" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
           echo "KEYSTORE_FILE=$KEYSTORE" >> "$GITHUB_ENV"
           echo "Signing keystore and alias validated."
+      - name: Compute next version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          LAST=$( (gh release list --limit 300 --json tagName -q '.[].tagName' || true) | (grep -E '^v2\.1\.[0-9]+$' || true) | sed 's/^v2\.1\.//' | sort -n | tail -1)
+          if [ -z "$LAST" ]; then PATCH=0; else PATCH=$((10#$LAST + 1)); fi
+          if [ "$PATCH" -gt 99 ]; then echo "::error::Достигнута версия 2.1.99: нужна следующая ветка версий."; exit 1; fi
+          echo "APP_PATCH=$PATCH" >> "$GITHUB_ENV"
+          echo "APP_TAG=v2.1.$(printf '%02d' "$PATCH")" >> "$GITHUB_ENV"
+          echo "Версия сборки: 2.1.$(printf '%02d' "$PATCH")"
       - name: Compile release APK
         run: gradle :app:assembleRelease
       - name: Verify and rename APK
@@ -73,11 +83,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v2.0.$GITHUB_RUN_NUMBER"
-          TITLE="2.0.$GITHUB_RUN_NUMBER"
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" app-release.apk --clobber
-            gh release edit "$TAG" --title "$TITLE" --latest
-          else
-            gh release create "$TAG" app-release.apk --target "$GITHUB_SHA" --title "$TITLE" --latest
+          if gh release view "$APP_TAG" >/dev/null 2>&1; then
+            echo "::error::Релиз $APP_TAG уже существует, перезапись запрещена."
+            exit 1
           fi
+          gh release create "$APP_TAG" app-release.apk --target "$GITHUB_SHA" --title "${APP_TAG#v}" --latest
