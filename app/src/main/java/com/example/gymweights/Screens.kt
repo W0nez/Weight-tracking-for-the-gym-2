@@ -61,6 +61,11 @@ fun color(s: Store, theme: String, key: String): Color {
 private fun fmt(n: Double) = (Math.round(n * 100) / 100.0).toString().removeSuffix(".0").replace('.', ',')
 private fun num(t: String) = t.replace(',', '.').toDoubleOrNull()
 private fun day(t: Long) = date(t, "yyyy-MM-dd")
+private fun dayTitle(key: String) = runCatching {
+    java.text.SimpleDateFormat("yyyy-MM-dd", Locale("ru")).parse(key)?.let {
+        java.text.SimpleDateFormat("d MMMM yyyy", Locale("ru")).format(it)
+    }
+}.getOrNull() ?: key
 private fun dur(ms: Long) = (ms / 60000).let { if (it >= 60) "${it / 60} ч ${it % 60} мин" else "$it мин" }
 private fun value(e: JSONObject, m: String): Double {
     val w = e.optDouble("w"); val r = maxOf(e.optInt("r", 1), 1)
@@ -756,7 +761,7 @@ fun History(s: Store) {
             onDismissRequest = { selectedDay = null },
             title = {
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(selectedDayVisits.firstOrNull()?.let { date(it.optLong("s"), "d MMMM yyyy") } ?: selected, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                    Text(dayTitle(selected), fontSize = 21.sp, fontWeight = FontWeight.Bold)
                     if (selected == day(now)) Text("Сегодня", color = MaterialTheme.colorScheme.primary,
                         fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
