@@ -1,6 +1,12 @@
+import java.time.LocalDate
+import java.util.Properties
+
 plugins { id("com.android.application"); id("org.jetbrains.kotlin.android"); id("org.jetbrains.kotlin.plugin.compose") }
-val props = java.util.Properties().apply { rootProject.file("version.properties").takeIf { it.exists() }?.reader()?.use { load(it) } }
-val baseVersion = props.getProperty("BASE") ?: "2.1"
+val props = Properties().apply {
+    val f = rootProject.file("version.properties")
+    if (f.exists()) f.reader().use { load(it) }
+}
+val baseVersion = props.getProperty("BASE", "2.1")
 val patch = (System.getenv("APP_PATCH") ?: props.getProperty("PATCH") ?: "0").toInt()
 val (verMajor, verMinor) = baseVersion.split(".").map { it.toInt() }
 val keystoreFile = System.getenv("KEYSTORE_FILE")
@@ -13,7 +19,7 @@ android {
         minSdk = 28; targetSdk = 35
         versionCode = verMajor * 10000 + verMinor * 100 + patch
         versionName = "$baseVersion.${"%02d".format(patch)}"
-        buildConfigField("String", "BUILD_DATE", "\"${java.time.LocalDate.now()}\"")
+        buildConfigField("String", "BUILD_DATE", "\"${LocalDate.now()}\"")
         buildConfigField("String", "REPO", "\"$repository\"")
     }
     signingConfigs { create("release") {
