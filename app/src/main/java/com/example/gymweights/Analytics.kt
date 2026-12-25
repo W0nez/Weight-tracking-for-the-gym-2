@@ -20,17 +20,10 @@ private fun n1(d: Double) = if (d == Math.floor(d)) d.toLong().toString() else "
 private fun colorsOf(loads: Map<String, MuscleLoad>, levelOf: (String) -> Int) =
     loads.filter { it.value.total > 0 }.mapValues { LEVEL_COLORS[levelOf(it.key)] }
 
+/** Горизонтальная шкала нагрузки: от низкой (зелёный) до очень высокой (красный). */
 @Composable
-fun Legend(unknown: Boolean) = Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        LEVEL_COLORS.drop(1).forEachIndexed { i, c ->
-            Box(Modifier.size(10.dp).background(c, CircleShape)); Text(listOf("низкая", "умеренная", "повышенная", "высокая", "очень высокая")[i], color = MUTED, fontSize = 9.sp)
-        }
-    }
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(10.dp).background(GRAY, CircleShape)); Text("не задействована", color = MUTED, fontSize = 9.sp)
-        if (unknown) { Box(Modifier.size(10.dp).background(LEVEL_COLORS[0], CircleShape)); Text("уровень пока не оценить", color = MUTED, fontSize = 9.sp) }
-    }
+fun Legend(unknown: Boolean = false) {
+    Box(Modifier.fillMaxWidth().height(10.dp).background(Brush.horizontalGradient(LEVEL_COLORS.drop(1)), CircleShape))
 }
 
 @Composable
@@ -43,15 +36,15 @@ fun MuscleDialog(id: String, ml: MuscleLoad?, level: Int, period: String, onClos
             if (ml == null || ml.total <= 0) Text("$period мышца не нагружалась по записям.")
             else {
                 Text("Уровень: ${LEVEL_NAMES[level]}", fontWeight = FontWeight.Bold)
-                Text("Условная нагрузка: ${n1(ml.total)} (подходы × участие × интенсивность)", fontSize = 12.sp)
+                Text("Условная нагрузка: ${n1(ml.total)} (подходы × участие × интенсивность)", fontSize = 12.sp, lineHeight = 17.sp)
                 ml.parts.values.sortedByDescending { it.load }.forEach { p ->
                     val share = (p.load / ml.total * 100).toInt()
                     Column {
                         Text(p.exercise, fontWeight = FontWeight.Medium)
                         Text("${p.sets} подх. · ${p.reps} повт." +
                             (if (p.weights.isNotEmpty()) " · вес ${n1(p.weights.first())}" + (if (p.weights.size > 1) "–${n1(p.weights.last())}" else "") + " кг" else "") +
-                            (if (p.tonnage > 0) " · объём ${n1(p.tonnage)} кг" else "") + " · вклад $share%", fontSize = 12.sp)
-                        Text(p.how, fontSize = 10.sp, color = MUTED)
+                            (if (p.tonnage > 0) " · объём ${n1(p.tonnage)} кг" else "") + " · вклад $share%", fontSize = 12.sp, lineHeight = 17.sp)
+                        Text(p.how, fontSize = 10.sp, lineHeight = 15.sp, color = MUTED)
                     }
                 }
             }
@@ -71,15 +64,16 @@ fun LastWorkoutCard(s: Store) {
     val colors = colorsOf(loads, levelOf)
     Card(Modifier.fillMaxWidth(), RoundedCornerShape(26.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF202226))) {
         Column(Modifier.padding(17.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            Text(if (shown?.active == true) "ТЕКУЩАЯ ТРЕНИРОВКА" else "ЧТО ТРЕНИРОВАЛОСЬ ЗА ПОСЛЕДНЮЮ ТРЕНИРОВКУ", color = MUTED, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+            Text(if (shown?.active == true) "ТЕКУЩАЯ ТРЕНИРОВКА" else "ЧТО ТРЕНИРОВАЛОСЬ ЗА ПОСЛЕДНЮЮ ТРЕНИРОВКУ", color = MUTED, fontSize = 10.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
             Text(when {
                 shown == null -> "Завершённых тренировок пока нет"
                 shown.active -> "Записано подходов: ${shown.sets.size}"
+                shown.virtual -> "${date(shown.start, "d MMMM")} · записей: ${shown.sets.size} (тренировка не отмечена кнопкой СТАРТ)"
                 else -> "${date(shown.start, "d MMMM")} · подходов: ${shown.sets.size}"
-            }, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            }, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp, lineHeight = 23.sp)
             BodyMap(colors, GRAY, INK, onTap = { picked = it })
             Legend(colors.values.any { it == LEVEL_COLORS[0] })
-            Text("Нажмите на мышцу, чтобы увидеть упражнения и вклад каждого.", color = MUTED, fontSize = 11.sp)
+            Text("Нажмите на мышцу, чтобы увидеть упражнения и вклад каждого.", color = MUTED, fontSize = 11.sp, lineHeight = 16.sp)
         }
     }
     picked?.let { MuscleDialog(it, loads[it], levelOf(it), "В последней тренировке") { picked = null } }
@@ -99,19 +93,19 @@ fun WeekBlock(s: Store) {
     val colors = colorsOf(cur, levelOf)
     Card(Modifier.fillMaxWidth(), RoundedCornerShape(26.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF202226))) {
         Column(Modifier.padding(17.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            Text("ЧТО ТРЕНИРОВАЛОСЬ ЗА ПОСЛЕДНЮЮ НЕДЕЛЮ", color = MUTED, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
-            Text("${date(w0, "d MMM")} – ${date(Load.addWeeks(w0, 1) - 1, "d MMM")} (с понедельника)", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            Text("ЧТО ТРЕНИРОВАЛОСЬ ЗА ПОСЛЕДНЮЮ НЕДЕЛЮ", color = MUTED, fontSize = 10.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+            Text("${date(w0, "d MMM")} – ${date(Load.addWeeks(w0, 1) - 1, "d MMM")} (с понедельника)", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp, lineHeight = 21.sp)
             BodyMap(colors, GRAY, INK, onTap = { picked = it })
             Legend(colors.values.any { it == LEVEL_COLORS[0] })
             val top = cur.values.sortedByDescending { it.total }.take(5)
-            if (top.isNotEmpty()) Text("Больше всего: " + top.joinToString(" · ") { "${MUSCLE_NAMES[it.muscle]} ${n1(it.total)}" }, color = Color(0xFFB4B8BE), fontSize = 12.sp)
+            if (top.isNotEmpty()) Text("Больше всего: " + top.joinToString(" · ") { "${MUSCLE_NAMES[it.muscle]} ${n1(it.total)}" }, color = Color(0xFFB4B8BE), fontSize = 12.sp, lineHeight = 17.sp)
             val prev = totals[1]
             Text(when {
                 totals[0] <= 0 -> "На этой неделе завершённых тренировок пока нет."
                 prev <= 0 -> "Прошлая неделя: тренировок не было. Всего за эту неделю: ${n1(totals[0])}."
                 else -> "К прошлой неделе: ${if (totals[0] >= prev) "+" else "−"}${n1(Math.abs(totals[0] - prev) / prev * 100)}% (${n1(prev)} → ${n1(totals[0])})"
-            }, color = Color.White, fontSize = 13.sp)
-            Text("Четыре недели: " + totals.mapIndexed { i, t -> "${listOf("эта", "−1", "−2", "−3")[i]}: ${n1(t)}" }.joinToString(" · "), color = MUTED, fontSize = 11.sp)
+            }, color = Color.White, fontSize = 13.sp, lineHeight = 18.sp)
+            Text("Четыре недели: " + totals.mapIndexed { i, t -> "${listOf("эта", "−1", "−2", "−3")[i]}: ${n1(t)}" }.joinToString(" · "), color = MUTED, fontSize = 11.sp, lineHeight = 16.sp)
         }
     }
     picked?.let { MuscleDialog(it, cur[it], levelOf(it), "На этой неделе") { picked = null } }

@@ -107,7 +107,7 @@ wrist|Сгибание кистей|предплечья|forearm:1|db
 }
 
 class SetRec(val machine: JSONObject, val entry: JSONObject)
-class Workout(val id: String, val start: Long, val end: Long, val active: Boolean, val sets: List<SetRec>)
+class Workout(val id: String, val start: Long, val end: Long, val active: Boolean, val sets: List<SetRec>, val virtual: Boolean = false)
 class Part(val exercise: String) {
     var sets = 0; var reps = 0; var tonnage = 0.0; var load = 0.0; var how = ""
     val weights = sortedSetOf<Double>()
@@ -133,7 +133,7 @@ object Load {
             m.getJSONArray("e").list().filter { it.optString("k") != "r" && it.has("w") && it.optDouble("w", -1.0) >= 0 }.map { m to it }
         }
         val lastOfDay = visits.groupBy { dayKey(it.optLong("s")) }.mapValues { it.value.last() }
-        return visits.map { v ->
+        val tracked = visits.map { v ->
             val s = v.optLong("s"); val active = v.isNull("e")
             val e = if (active) now else v.optLong("e")
             val own = pairs.filter { (_, en) ->
@@ -142,6 +142,13 @@ object Load {
             }
             Workout(v.optString("id"), s, e, active, own.map { SetRec(it.first, it.second) })
         }
+        // Записи, не попавшие ни в одно посещение (например, внесённые без кнопки СТАРТ), группируем по дням.
+        val claimed = tracked.flatMap { w -> w.sets.map { it.entry } }.toSet()
+        val loose = pairs.filter { it.second !in claimed }.groupBy { dayKey(it.second.optLong("d")) }.map { (k, list) ->
+            Workout("day-$k", list.minOf { it.second.optLong("d") }, list.maxOf { it.second.optLong("d") }, false,
+                list.map { SetRec(it.first, it.second) }, virtual = true)
+        }
+        return (tracked + loose).sortedBy { it.start }
     }
 
     /** Лучший расчётный 1ПМ по упражнению (нужно не менее трёх записей), для оценки интенсивности. */
