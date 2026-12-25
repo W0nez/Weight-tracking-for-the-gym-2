@@ -200,10 +200,18 @@ object Load {
         return out
     }
 
-    /** 0 — мало данных для оценки; 1..5 — от низкой до очень высокой нагрузки относительно личной нормы. */
-    fun level(a: Double, history: List<Double>, minSamples: Int): Int {
+    /** Общие ориентиры (эффективных подходов на мышцу): за тренировку и за неделю. Используются, пока мало личной истории. */
+    val SESSION_STEPS = doubleArrayOf(2.5, 5.0, 8.0, 11.0)
+    val WEEK_STEPS = doubleArrayOf(6.0, 12.0, 18.0, 24.0)
+
+    fun samples(history: List<Double>) = history.count { it > 0 }
+
+    /** 0 — нет нагрузки; 1..5 — от низкой до очень высокой.
+     *  Личная оценка (к вашему среднему) при достаточной истории, иначе предварительная по общим ориентирам. */
+    fun level(a: Double, history: List<Double>, minSamples: Int, steps: DoubleArray): Int {
+        if (a <= 0) return 0
         val h = history.filter { it > 0 }
-        if (a <= 0 || h.size < minSamples) return 0
+        if (h.size < minSamples) return 1 + steps.count { a >= it }
         val ratio = a / h.average()
         return when { ratio < .6 -> 1; ratio < .9 -> 2; ratio < 1.15 -> 3; ratio < 1.5 -> 4; else -> 5 }
     }

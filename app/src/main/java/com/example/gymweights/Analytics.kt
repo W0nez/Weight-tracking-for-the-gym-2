@@ -27,7 +27,7 @@ fun Legend(unknown: Boolean = false) {
 }
 
 @Composable
-fun MuscleDialog(id: String, ml: MuscleLoad?, level: Int, period: String, onClose: () -> Unit) = AlertDialog(
+fun MuscleDialog(id: String, ml: MuscleLoad?, level: Int, period: String, note: String?, onClose: () -> Unit) = AlertDialog(
     onDismissRequest = onClose,
     confirmButton = { TextButton(onClose) { Text("Закрыть") } },
     title = { Text(MUSCLE_NAMES[id] ?: id) },
@@ -36,6 +36,7 @@ fun MuscleDialog(id: String, ml: MuscleLoad?, level: Int, period: String, onClos
             if (ml == null || ml.total <= 0) Text("$period мышца не нагружалась по записям.")
             else {
                 Text("Уровень: ${LEVEL_NAMES[level]}", fontWeight = FontWeight.Bold)
+                if (note != null) Text(note, fontSize = 11.sp, lineHeight = 16.sp, color = MUTED)
                 Text("Условная нагрузка: ${n1(ml.total)} (подходы × участие × интенсивность)", fontSize = 12.sp, lineHeight = 17.sp)
                 ml.parts.values.sortedByDescending { it.load }.forEach { p ->
                     val share = (p.load / ml.total * 100).toInt()
@@ -59,7 +60,8 @@ fun LastWorkoutCard(s: Store) {
     val shown = ws.lastOrNull { it.active } ?: ws.lastOrNull { !it.active }
     val loads = shown?.let { Load.compute(it.sets, best) } ?: emptyMap()
     val hist = Load.history(ws, best, shown, now)
-    val levelOf = { m: String -> Load.level(loads[m]?.total ?: 0.0, hist[m].orEmpty(), 3) }
+    val levelOf = { m: String -> Load.level(loads[m]?.total ?: 0.0, hist[m].orEmpty(), 3, Load.SESSION_STEPS) }
+    val noteOf = { m: String -> Load.samples(hist[m].orEmpty()).let { n -> if (n >= 3) null else "Оценка предварительная: по общим ориентирам числа эффективных подходов. Личная оценка появится после 3 завершённых тренировок с этой мышцей (сейчас: $n)." } }
     var picked by remember { mutableStateOf<String?>(null) }
     val colors = colorsOf(loads, levelOf)
     Card(Modifier.fillMaxWidth(), RoundedCornerShape(26.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF202226))) {
@@ -72,11 +74,11 @@ fun LastWorkoutCard(s: Store) {
                 else -> "${date(shown.start, "d MMMM")} · подходов: ${shown.sets.size}"
             }, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp, lineHeight = 23.sp)
             BodyMap(colors, GRAY, INK, onTap = { picked = it })
-            Legend(colors.values.any { it == LEVEL_COLORS[0] })
+            Legend()
             Text("Нажмите на мышцу, чтобы увидеть упражнения и вклад каждого.", color = MUTED, fontSize = 11.sp, lineHeight = 16.sp)
         }
     }
-    picked?.let { MuscleDialog(it, loads[it], levelOf(it), "В последней тренировке") { picked = null } }
+    picked?.let { MuscleDialog(it, loads[it], levelOf(it), "В последней тренировке", noteOf(it)) { picked = null } }
 }
 
 @Composable
@@ -87,7 +89,8 @@ fun WeekBlock(s: Store) {
     val weeks = (0..3).map { Load.forRange(ws, Load.addWeeks(w0, -it), Load.addWeeks(w0, -it + 1), best) }
     val cur = weeks[0]
     val hist = cur.keys.associateWith { m -> weeks.drop(1).map { it[m]?.total ?: 0.0 } }
-    val levelOf = { m: String -> Load.level(cur[m]?.total ?: 0.0, hist[m].orEmpty(), 2) }
+    val levelOf = { m: String -> Load.level(cur[m]?.total ?: 0.0, hist[m].orEmpty(), 2, Load.WEEK_STEPS) }
+    val noteOf = { m: String -> Load.samples(hist[m].orEmpty()).let { n -> if (n >= 2) null else "Оценка предварительная: по общим недельным ориентирам. Личная оценка появится после 2 прошлых недель с нагрузкой на эту мышцу (сейчас: $n)." } }
     val totals = weeks.map { w -> w.values.sumOf { it.total } }
     var picked by remember { mutableStateOf<String?>(null) }
     val colors = colorsOf(cur, levelOf)
@@ -96,7 +99,7 @@ fun WeekBlock(s: Store) {
             Text("ЧТО ТРЕНИРОВАЛОСЬ ЗА ПОСЛЕДНЮЮ НЕДЕЛЮ", color = MUTED, fontSize = 10.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
             Text("${date(w0, "d MMM")} – ${date(Load.addWeeks(w0, 1) - 1, "d MMM")} (с понедельника)", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp, lineHeight = 21.sp)
             BodyMap(colors, GRAY, INK, onTap = { picked = it })
-            Legend(colors.values.any { it == LEVEL_COLORS[0] })
+            Legend()
             val top = cur.values.sortedByDescending { it.total }.take(5)
             if (top.isNotEmpty()) Text("Больше всего: " + top.joinToString(" · ") { "${MUSCLE_NAMES[it.muscle]} ${n1(it.total)}" }, color = Color(0xFFB4B8BE), fontSize = 12.sp, lineHeight = 17.sp)
             val prev = totals[1]
@@ -108,5 +111,5 @@ fun WeekBlock(s: Store) {
             Text("Четыре недели: " + totals.mapIndexed { i, t -> "${listOf("эта", "−1", "−2", "−3")[i]}: ${n1(t)}" }.joinToString(" · "), color = MUTED, fontSize = 11.sp, lineHeight = 16.sp)
         }
     }
-    picked?.let { MuscleDialog(it, cur[it], levelOf(it), "На этой неделе") { picked = null } }
+    picked?.let { MuscleDialog(it, cur[it], levelOf(it), "На этой неделе", noteOf(it)) { picked = null } }
 }
