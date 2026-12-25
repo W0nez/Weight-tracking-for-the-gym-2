@@ -1011,12 +1011,6 @@ fun Settings(s: Store) {
     val storage = s.diagnostics()
     Title("Настройки")
     Block {
-        Text("Отображение человека", fontWeight = FontWeight.Bold)
-        Choice(listOf("male" to "Мужчина", "female" to "Девушка"), st.optString("gender", "male")) {
-            st.put("gender", it); s.save()
-        }
-    }
-    Block {
         Text("Тема")
         Choice(listOf("auto" to "Авто", "light" to "Светлая", "dark" to "Тёмная"), st.optString("mode", "dark")) { st.put("mode", it); s.save() }
     }

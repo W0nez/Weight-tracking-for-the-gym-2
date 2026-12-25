@@ -73,35 +73,16 @@ fun App(s: Store) {
     )) {
         var tab by remember { mutableIntStateOf(0) }
         var open by remember { mutableStateOf<String?>(null) }
-        var showSetup by remember { mutableStateOf(!settings.optBoolean("setupComplete", false)) }
-        var setupGender by remember { mutableStateOf(settings.optString("gender", "male")) }
-        if (showSetup) {
-            AlertDialog(
-                onDismissRequest = { },
-                title = { Text("Кто будет на главном экране?") },
-                text = { Text("От выбора зависит рисунок тела на главном экране. Его можно изменить в настройках.") },
-                confirmButton = {
-                    TextButton(onClick = {
-                        settings.put("gender", "male"); settings.put("setupComplete", true); s.save(); showSetup = false
-                    }) { Text("Мужчина") }
-                },
-                dismissButton = {
-                    TextButton(onClick = {
-                        settings.put("gender", "female"); settings.put("setupComplete", true); s.save(); showSetup = false
-                    }) { Text("Девушка") }
-                }
-            )
-        }
         val machine = s.data.getJSONArray("machines").list().find { it.optString("id") == open }
         BackHandler(open != null) { open = null }
-        Surface(color = if (showSetup) Color.Black else MaterialTheme.colorScheme.background) {
-            if (!showSetup) Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+        Surface(color = MaterialTheme.colorScheme.background) {
+            Column(Modifier.fillMaxSize().safeDrawingPadding()) {
                 Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     if (s.broken) Text("Файл данных повреждён и не перезаписывается. Импортируйте копию в настройках.", color = MaterialTheme.colorScheme.error)
                     when {
                         machine != null -> Machine(s, machine) { open = null }
-                        tab == 0 -> Home(s, settings.optString("gender", "male"))
+                        tab == 0 -> Home(s)
                         tab == 1 -> Train(s) { open = it }
                         tab == 2 -> History(s)
                         tab == 3 -> Stats(s)

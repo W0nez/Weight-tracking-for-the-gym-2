@@ -36,14 +36,14 @@ private fun group(m: JSONObject): String {
 }
 
 @Composable
-fun Home(s: Store, gender: String = "male") {
+fun Home(s: Store) {
     val now = System.currentTimeMillis()
     val visits = s.data.getJSONArray("visits").list()
     val active = visits.find { it.isNull("e") }
     val machines = s.data.getJSONArray("machines").list()
     fun last(m: JSONObject) = m.getJSONArray("e").list().maxOfOrNull { it.optLong("d") } ?: 0L
-    val recent = machines.flatMap { m -> m.getJSONArray("e").list().filter { now - it.optLong("d") in 0..172_800_000L }.map { group(m) } }
-    val tired = recent.toSet()
+    val recent = machines.flatMap { m -> m.getJSONArray("e").list().filter { now - it.optLong("d") in 0..172_800_000L }.map { m } }
+    val tired = recent.flatMap { musclesOf(it, group(it)) }.toSet()
     val load = minOf(21.0, recent.size * 1.5)
     val next = machines.groupBy(::group).minByOrNull { g -> g.value.maxOf(::last) }
     val trainedToday = visits.any { date(it.optLong("s"), "yyyyMMdd") == date(now, "yyyyMMdd") }
@@ -105,10 +105,11 @@ fun Home(s: Store, gender: String = "male") {
                     Text("записей", color = Color(0xFF8F949B), fontSize = 11.sp)
                 }
             }
-            BodyMap(if (gender == "female") "f" else "m", tired, TEAL, ORANGE, Color.White.copy(alpha = .85f))
+            BodyMap(tired, Color(0xFFDADCE0), ORANGE, Color(0xFF2A2D31))
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                LegendDot(TEAL, "Нет недавних записей"); LegendDot(ORANGE, "Есть записи")
+                LegendDot(Color(0xFFDADCE0), "Нет недавних записей"); LegendDot(ORANGE, "Есть записи")
             }
+            if (tired.isNotEmpty()) Text(MUSCLE_NAMES.filterKeys { it in tired }.values.joinToString(" · "), color = Color(0xFFB4B8BE), fontSize = 12.sp)
         }
     }
 
